@@ -1,7 +1,8 @@
 name: keep-streamlit-awake
 on:
   schedule:
-    - cron: "0 */6 * * *"
+    # Offset from the start of the hour; allow slack for delayed or skipped runs.
+    - cron: "17 */3 * * *"
   workflow_dispatch:
 
 jobs:
