@@ -928,7 +928,7 @@ The tables below define all variables in the exported `ntl_lisa_panel.csv` file,
 
 <a id="s6"></a>
 
-## VI. System limitations and future extensions
+## VI. System limitations
 
 ### 6.1. Input data limitations
 
@@ -949,12 +949,6 @@ Deployment on free cloud infrastructure (~1GB RAM) caps simultaneous polygon pro
 | :--- | :--- |
 | Districts, counties, or small-to-medium provinces | Fine for ultra-fine resolution ($500\text{ m}$) |
 | Large regions or national-scale analysis | Increase the grid resolution to $2000\text{ m} - 5000\text{ m}$, or run the engine on a local workstation |
-
-### 6.3. Future extensions
-
-1. **Multi-year calibrated VIIRS annual composites (Annual VNL V2).** Add the background-zeroed and gas-flare-filtered annual composites from the Earth Observation Group (`NOAA/VIIRS/DNB/ANNUAL_V21` / `V22`) (Elvidge et al., 2021) alongside the current monthly median composite pipeline, combined with year fixed effects for long-horizon panel regressions.
-
-2. **Multi-period spatial Markov chains and space-time cointegration.** Extend the current two-period ($t_0 \rightarrow t_1$) dynamic module into a continuous multi-period panel time-series model (2014–2025) that incorporates spatial unit root tests.
 
 <sub>[↑ Back to top](#top)</sub>
 
