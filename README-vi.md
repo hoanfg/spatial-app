@@ -936,7 +936,7 @@ Các bảng dưới đây định nghĩa đầy đủ các biến trong tệp xu
 
 <a id="s6"></a>
 
-## VI. Giới hạn hệ thống và hướng mở rộng (limitations & future work)
+## VI. Giới hạn hệ thống (limitations)
 
 ### 6.1. Hạn chế của dữ liệu đầu vào
 
@@ -957,12 +957,6 @@ Triển khai trên hạ tầng đám mây miễn phí (~1GB RAM) giới hạn s�
 | :--- | :--- |
 | Quận/hạt/huyện, hoặc bang/tỉnh/thành phố vừa và nhỏ | Dùng được ở độ phân giải siêu mịn ($500\text{ m}$) |
 | Vùng lớn hoặc cấp quốc gia | Nâng độ phân giải lưới lên $2000\text{ m} - 5000\text{ m}$, hoặc chạy trên máy trạm cục bộ |
-
-### 6.3. Hướng mở rộng
-
-1. **Tích hợp bộ dữ liệu VIIRS chuẩn hóa đa năm (Annual VNL V2).** Bổ sung nguồn ảnh năm của Earth Observation Group (`NOAA/VIIRS/DNB/ANNUAL_V21` / `V22`), đã khử nhiễu nền và pháo sáng khí đốt (Elvidge et al., 2021), chạy song song với bộ tổng hợp trung vị tháng hiện tại, kết hợp hiệu ứng cố định theo năm (Year Fixed Effects) cho hồi quy chuỗi thời gian dài.
-
-2. **Chuỗi Markov không gian đa kỳ và đồng tích hợp không gian – thời gian.** Mở rộng mô-đun động học hai kỳ ($t_0 \rightarrow t_1$) hiện tại sang mô hình chuỗi thời gian bảng đa kỳ liên tục (2014–2025), có kiểm soát nghiệm đơn vị không gian.
 
 <sub>[↑ Về đầu trang](#top)</sub>
 
