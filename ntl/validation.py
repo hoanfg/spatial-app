@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import math
+
 import numpy as np
 import pandas as pd
 
@@ -18,9 +20,12 @@ def spearman(x, y) -> float:
     if x.size < 3:
         return float("nan")
     rx, ry = _rank(x), _rank(y)
-    if rx.std() < 1e-12 or ry.std() < 1e-12:
+    dx = rx - rx.mean()
+    dy = ry - ry.mean()
+    denom_sq = float((dx @ dx) * (dy @ dy))
+    if denom_sq <= 1e-24:
         return float("nan")
-    return float(np.corrcoef(rx, ry)[0, 1])
+    return float(max(-1.0, min(1.0, (dx @ dy) / math.sqrt(denom_sq))))
 
 
 def auc_top_quartile(ntl, proxy) -> float:
@@ -45,7 +50,9 @@ def block_bootstrap_rho(ntl, proxy, cx, cy, cell_size_m: float, b: int = 200, se
     ids, inv = np.unique(key, return_inverse=True)
     if ids.size < 5:
         return float("nan"), float("nan")
-    members = [np.flatnonzero(inv == i) for i in range(ids.size)]
+    order = np.argsort(inv, kind="mergesort")
+    counts = np.bincount(inv, minlength=ids.size)
+    members = np.split(order, np.cumsum(counts)[:-1])
     rng = np.random.default_rng(seed)
     out = []
     for _ in range(b):

@@ -163,10 +163,15 @@ def resid_moran(cx, cy, ntl, area, dist_core_km, edge, cell_size_m: float,
     if hi.size < 10:
         return nan
 
+    nb_hi = nb[hi]
+    val_hi = valid[hi]
+    k_hi = k[hi]
+
     def _I(vec):
-        lag = (vec[nb[hi]] * valid[hi]).sum(axis=1) / k[hi]
-        den = float((vec[hi] ** 2).sum())
-        return float((vec[hi] * lag).sum() / den) if den > 1e-12 else float("nan")
+        lag = (vec[nb_hi] * val_hi).sum(axis=1) / k_hi
+        v_hi = vec[hi]
+        den = float((v_hi * v_hi).sum())
+        return float((v_hi * lag).sum() / den) if den > 1e-12 else float("nan")
 
     I = _I(uf)
     out = {"I": I, "p": float("nan"), "n": int(core.sum()), "flag": False, "perm_done": False,
@@ -175,8 +180,8 @@ def resid_moran(cx, cy, ntl, area, dist_core_km, edge, cell_size_m: float,
         rng = np.random.default_rng(seed)
         E = -1.0 / (hi.size - 1)
         ge = 0
+        up = np.zeros(cx.size)
         for _ in range(perms):
-            up = np.zeros(cx.size)
             up[ci] = rng.permutation(u)
             ge += int(abs(_I(up) - E) >= abs(I - E) - 1e-12)
         out["p"] = (1 + ge) / (perms + 1)

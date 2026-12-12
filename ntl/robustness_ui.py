@@ -92,7 +92,8 @@ def render_robustness(*, lang, ckey, out, grid_utm, size, perms, alpha, fdr, use
                     if not done:
                         bar = st.progress(0.0, text="Kiểm định độ vững" if vi else "Robustness checks")
                         table, mat = run_specs(base_kw, specs, base_hh,
-                                               progress=lambda f, t: bar.progress(min(1.0, f * 0.9), text=t))
+                                               progress=lambda f, t: bar.progress(min(1.0, f * 0.9), text=t),
+                                               base_result=out)
                         summ = summarize(table, mat, area)
                         maup = maup_compare(base_kw, base_hh, 2)
                         bar.empty()

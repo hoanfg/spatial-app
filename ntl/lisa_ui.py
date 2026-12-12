@@ -24,6 +24,7 @@ from .lisa_diagnostics import (
     HEAVY_WORK_LIMIT, SEED_LIST, auto_diagnostics, estimate_seconds, heavy_work_units,
     method_sensitivity, perm_power, seed_stability, tail_sensitivity,
 )
+from .ui_theme import compute_bounds_zoom
 
 COLORS = {
     "High-High": "#d7191c", "Low-Low": "#2c7bb6", "High-Low": "#fdae61", "Low-High": "#abd9e9",
@@ -347,12 +348,19 @@ class _FitLisaBounds(MacroElement):
                 c.addEventListener(ev, function () { user = true; }, {passive: true});
             });
             function fit() {
-                if (user || !c || c.clientWidth < 50 || c.clientHeight < 50) { return; }
+                if (user || !c || c.clientWidth < 100 || c.clientHeight < 100) { return; }
                 map.invalidateSize({animate: false});
+                var z = map.getBoundsZoom(B, false);
+                if (!Number.isFinite(z) || z < 2) { return; }
                 map.fitBounds(B, {animate: false});
             }
             fit();
             if (window.ResizeObserver) { new ResizeObserver(fit).observe(c); }
+            if (window.IntersectionObserver) {
+                new IntersectionObserver(function (es) {
+                    if (es.some(function (e) { return e.isIntersecting; })) { fit(); }
+                }, {threshold: 0.05}).observe(c);
+            }
             window.addEventListener('load', fit);
             window.addEventListener('resize', fit);
             [150, 500, 1200, 2500].forEach(function (t) { setTimeout(fit, t); });
@@ -380,10 +388,13 @@ class _LisaIntro(MacroElement):
             var started = false;
             var c = map.getContainer();
             function runIntro() {
-                if (started || !c || c.clientWidth < 50 || c.clientHeight < 50) { return; }
+                if (started || !c || c.clientWidth < 100 || c.clientHeight < 100) { return; }
                 map.invalidateSize({animate: false});
                 if (Array.isArray(C.bounds) && C.bounds.length === 2) {
-                    map.fitBounds(C.bounds, {animate: false});
+                    var zb = map.getBoundsZoom(C.bounds, false);
+                    if (Number.isFinite(zb) && zb >= 2) {
+                        map.fitBounds(C.bounds, {animate: false});
+                    }
                 }
                 var c0 = map.getCenter(), z0 = map.getZoom();
                 if (!c0 || !Number.isFinite(c0.lat) || !Number.isFinite(c0.lng) || !Number.isFinite(z0)) { return; }
@@ -583,18 +594,27 @@ def _collect_export(ckey):
     return export
 
 
+def _grid_centroids(res: dict, grid_utm):
+    if "cent_utm_x" in res and "cent_utm_y" in res:
+        return res["cent_utm_x"], res["cent_utm_y"]
+    cent = grid_utm.geometry.centroid
+    return cent.x.to_numpy(), cent.y.to_numpy()
+
+
 @_fragment
 def _render_diagnostics(*, lang, ckey, out, grid_utm, size, perms, alpha, fdr, use_log, thr,
-                        min_clu, min_nbr, perm_auto_from):
+                        min_clu, min_nbr, perm_auto_from, cx=None, cy=None):
 
     vi = lang != "en"
     cdf, rm = out.cell_df, out.region_metrics
+    if cx is None or cy is None:
+        cent = grid_utm.geometry.centroid
+        cx, cy = cent.x.to_numpy(), cent.y.to_numpy()
 
     acache = st.session_state.setdefault("_diag_cache", {})
     if ckey not in acache:
-        cent = grid_utm.geometry.centroid
         _fifo_put(acache, ckey, auto_diagnostics(
-            cent.x.to_numpy(), cent.y.to_numpy(), grid_utm["ntl_mean"].to_numpy(float),
+            cx, cy, grid_utm["ntl_mean"].to_numpy(float),
             grid_utm["area_km2"].to_numpy(float), size, cdf, rm, perms, alpha, fdr, perm_auto_from), _DIAG_FIFO)
     auto = acache[ckey]
     n_warn = auto["n_warn"]
@@ -623,7 +643,7 @@ def _render_diagnostics(*, lang, ckey, out, grid_utm, size, perms, alpha, fdr, u
         m = int(rm["n_cells_tested"])
         n_seed = len(SEED_LIST)
         base_kw = dict(
-            cx=grid_utm.geometry.centroid.x.to_numpy(), cy=grid_utm.geometry.centroid.y.to_numpy(),
+            cx=cx, cy=cy,
             ntl=grid_utm["ntl_mean"].to_numpy(float), area_km2=grid_utm["area_km2"].to_numpy(float),
             cell_size_m=size, lit_threshold=thr, edge_tol=0.99, perms=perms, alpha=alpha, fdr=fdr,
             log_transform=use_log, min_neighbors=min_nbr, min_cluster_cells=min_clu,
@@ -803,13 +823,13 @@ def render_lisa_tab(res, grid_utm, export_df, *, lang="vi", region_id="region", 
         st.info((f"Tổ hợp {perm_auto_from} hoán vị với α = {alpha} khiến FDR không thể bác bỏ ô nào; đã tự nâng lên 999 hoán vị."
                  if lang != "en" else
                  f"{perm_auto_from} permutations with α = {alpha} make BH unable to reject anything; auto-raised to 999."))
+    cent_x, cent_y = _grid_centroids(res, grid_utm)
     ckey = ("conditional-wor-esda-v2", res["ts"], size, perms, alpha, fdr, use_log, thr, min_clu, min_nbr)
     cache = st.session_state.setdefault("_lisa_cache", {})
     just_computed = ckey not in cache
     if ckey not in cache:
         if len(cache) >= 5:
             cache.pop(next(iter(cache)))
-        cent = grid_utm.geometry.centroid
         meta = {"iso3": res["iso3"], "region_id": region_id, "region_label": region_label, "year": yr}
         with st.status(L["st_title"].format(n=n, p=perms), expanded=True) as status:
             st.write("1. " + L["st_s1"])
@@ -818,7 +838,7 @@ def render_lisa_tab(res, grid_utm, export_df, *, lang="vi", region_id="region", 
             st.write("4. " + L["st_s4"])
             with profile_stage(res.get("perf_monitor"), "lisa.local_moran"):
                 cache[ckey] = run_lisa(
-                    cent.x.to_numpy(), cent.y.to_numpy(), grid_utm["ntl_mean"].to_numpy(float),
+                    cent_x, cent_y, grid_utm["ntl_mean"].to_numpy(float),
                     grid_utm["area_km2"].to_numpy(float), size, lit_threshold=thr, edge_tol=0.99,
                     perms=perms, alpha=alpha, fdr=fdr, log_transform=use_log, min_neighbors=min_nbr,
                     min_cluster_cells=min_clu, meta=meta)
@@ -856,7 +876,8 @@ def render_lisa_tab(res, grid_utm, export_df, *, lang="vi", region_id="region", 
 
     _render_diagnostics(
         lang=lang, ckey=ckey, out=out, grid_utm=grid_utm, size=size, perms=perms, alpha=alpha, fdr=fdr,
-        use_log=use_log, thr=thr, min_clu=min_clu, min_nbr=min_nbr, perm_auto_from=perm_auto_from)
+        use_log=use_log, thr=thr, min_clu=min_clu, min_nbr=min_nbr, perm_auto_from=perm_auto_from,
+        cx=cent_x, cy=cent_y)
     try:
         from .robustness_ui import collect_robustness_export, render_robustness
         render_robustness(
@@ -908,11 +929,14 @@ def render_lisa_tab(res, grid_utm, export_df, *, lang="vi", region_id="region", 
         prio = np.lexsort((-grid_utm["ntl_mean"].to_numpy()[idx], -out.sig_mask[idx].astype(int)))
         idx = idx[prio[:render_cap]]
 
-    sub = gpd.GeoSeries(grid_utm.geometry.iloc[idx].values, crs=grid_utm.crs).to_crs(4326)
-    try:
-        sub = gpd.GeoSeries(shapely.set_precision(np.asarray(sub.values), 1e-6), crs=4326)
-    except Exception:  # noqa: BLE001
-        pass
+    if "grid_wgs_disp" in res:
+        sub = res["grid_wgs_disp"].iloc[idx]
+    else:
+        sub = gpd.GeoSeries(grid_utm.geometry.iloc[idx].values, crs=grid_utm.crs).to_crs(4326)
+        try:
+            sub = gpd.GeoSeries(shapely.set_precision(np.asarray(sub.values), 1e-6), crs=4326)
+        except Exception:  # noqa: BLE001
+            pass
     lab = cdf["lisa_class"].to_numpy()[idx]
     dist_arr = cdf.get("dist_to_core_km", pd.Series(np.zeros(len(cdf)))).to_numpy()
     sdist_arr = cdf.get("signed_dist_hh_km", pd.Series(np.zeros(len(cdf)))).to_numpy(float)
@@ -956,10 +980,12 @@ def render_lisa_tab(res, grid_utm, export_df, *, lang="vi", region_id="region", 
     center_lat = float((miny + maxy) / 2) if has_bounds else 0.0
     center_lon = float((minx + maxx) / 2) if has_bounds else 0.0
     fit_b = [[float(miny), float(minx)], [float(maxy), float(maxx)]] if has_bounds else None
+    init_zoom = compute_bounds_zoom(minx, miny, maxx, maxy, width_px=900, height_px=640) if has_bounds else 10
 
     m = folium.Map(
         location=[center_lat, center_lon],
-        zoom_start=10,
+        zoom_start=init_zoom,
+        min_zoom=2,
         tiles="https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}",
         attr="Esri",
         control_scale=True,
@@ -1188,9 +1214,8 @@ def render_lisa_tab(res, grid_utm, export_df, *, lang="vi", region_id="region", 
                         t0_result = fetch_year_ntl_fn(int(year_t0))
                         t0_quality = year_quality(t0_result, year_t0) if isinstance(t0_result, pd.DataFrame) else pd.DataFrame()
                         ntl_t0_arr = t0_result["ntl_mean"].to_numpy(float) if isinstance(t0_result, pd.DataFrame) else t0_result
-                        cent_xy = grid_utm.geometry.centroid
                         st_cache[st_key] = run_spacetime_lisa(
-                            cent_xy.x.to_numpy(), cent_xy.y.to_numpy(),
+                            cent_x, cent_y,
                             ntl_t0_arr, grid_utm["ntl_mean"].to_numpy(float),
                             grid_utm["area_km2"].to_numpy(float), size,
                             year_t0=int(year_t0), year_t1=int(yr),

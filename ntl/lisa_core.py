@@ -144,21 +144,41 @@ def local_moran(z, nbr, focal, members, perms: int = 499, seed: int = 42,
     ge = np.zeros(f_idx.size, dtype=np.int32)
     le = np.zeros(f_idx.size, dtype=np.int32)
 
+    max_k = int(kf.max())
+    nf = f_idx.size
+    z_pool = z[pool]
+    cmask_sub = cmask[:, :max_k]
+    pos_self_col = pos_self[:, None]
+    hi_thr = I_obs - 1e-12
+    lo_thr = I_obs + 1e-12
+    r = np.empty((nf, max_k), dtype=np.int64)
+    lp = np.empty(nf, dtype=np.float64)
+    I_sim = np.empty(nf, dtype=np.float64)
+
     for _ in range(perms):
         # Sequential rejection sampling gives an ordered uniform sample without
         # replacement in each row, using O(n * max_degree) memory.
-        r = np.empty((f_idx.size, int(kf.max())), dtype=np.int64)
-        for slot in range(r.shape[1]):
-            r[:, slot] = rng.integers(0, m - 1, size=f_idx.size)
-            duplicate = (r[:, :slot] == r[:, slot, None]).any(axis=1)
-            while duplicate.any():
-                r[duplicate, slot] = rng.integers(0, m - 1, size=int(duplicate.sum()))
-                duplicate = (r[:, :slot] == r[:, slot, None]).any(axis=1)
-        r += (r >= pos_self[:, None])
-        lp = (z[pool[r]] * cmask[:, :r.shape[1]]).sum(axis=1) / kf
-        I_sim = zf * lp / m2
-        ge += (I_sim >= I_obs - 1e-12)
-        le += (I_sim <= I_obs + 1e-12)
+        for slot in range(max_k):
+            r[:, slot] = rng.integers(0, m - 1, size=nf)
+            if slot == 0:
+                continue
+            if slot == 1:
+                dup_idx = np.flatnonzero(r[:, 0] == r[:, 1])
+                while dup_idx.size:
+                    r[dup_idx, 1] = rng.integers(0, m - 1, size=int(dup_idx.size))
+                    dup_idx = dup_idx[r[dup_idx, 0] == r[dup_idx, 1]]
+            else:
+                dup_idx = np.flatnonzero((r[:, :slot] == r[:, slot:slot + 1]).any(axis=1))
+                while dup_idx.size:
+                    r[dup_idx, slot] = rng.integers(0, m - 1, size=int(dup_idx.size))
+                    dup_idx = dup_idx[(r[dup_idx, :slot] == r[dup_idx, slot:slot + 1]).any(axis=1)]
+        r += (r >= pos_self_col)
+        np.sum(z_pool[r] * cmask_sub, axis=1, out=lp)
+        lp /= kf
+        np.multiply(zf, lp, out=I_sim)
+        I_sim /= m2
+        ge += (I_sim >= hi_thr)
+        le += (I_sim <= lo_thr)
 
     extreme = np.minimum(ge, le)
     p_one = (extreme + 1.0) / (perms + 1.0)
@@ -194,9 +214,13 @@ def cluster_labels(mask, nbr, max_iter: int = 5000) -> np.ndarray:
     n = len(mask)
     lab = np.where(mask, np.arange(n), n)
     nb = np.where((nbr >= 0) & mask[np.maximum(nbr, 0)], nbr, n)
+    lab_ext = np.empty(n + 1, dtype=np.int64)
+    lab_ext[n] = n
     for _ in range(max_iter):
-        new = np.minimum(lab, np.append(lab, n)[nb].min(axis=1))
-        new = np.minimum(new, np.append(new, n)[new])
+        lab_ext[:n] = lab
+        new = np.minimum(lab, lab_ext[nb].min(axis=1))
+        lab_ext[:n] = new
+        new = np.minimum(new, lab_ext[new])
         if np.array_equal(new, lab):
             break
         lab = new
@@ -377,6 +401,9 @@ class LisaResult:
     cell_df: pd.DataFrame
     region_metrics: dict
     sig_mask: np.ndarray
+    raw_p: np.ndarray | None = None
+    focal_mask: np.ndarray | None = None
+    quad_code: np.ndarray | None = None
 
 
 def run_lisa(cx, cy, ntl, area_km2, cell_size_m: float, *,
@@ -565,7 +592,14 @@ def run_lisa(cx, cy, ntl, area_km2, cell_size_m: float, *,
         "is_dark": (~lit).astype(int),
         "hh_cluster_id": cluster_id,
     })
-    return LisaResult(cell_df=cell_df, region_metrics=row, sig_mask=sig)
+    return LisaResult(
+        cell_df=cell_df,
+        region_metrics=row,
+        sig_mask=sig,
+        raw_p=p,
+        focal_mask=focal,
+        quad_code=q,
+    )
 
 
 # DYNAMIC SPACE-TIME LISA & SPATIAL MARKOV (Rey et al., 2023)

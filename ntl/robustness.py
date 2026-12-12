@@ -8,7 +8,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from .lisa_core import run_lisa
+from .lisa_core import bh_reject, run_lisa
 from .lisa_diagnostics import heavy_work_units, jaccard, winsorize_p99
 
 STABLE_JACCARD = 0.70
@@ -53,19 +53,45 @@ def _apply_transform(ntl, kind):
     return np.asarray(ntl, float)
 
 
-def run_specs(base: dict, specs: list[dict], base_hh, progress=None) -> tuple[pd.DataFrame, np.ndarray]:
+def _hh_from_inference_only(base: dict, res, *, alpha: float, fdr: bool) -> np.ndarray:
+    """Recompute High-High mask when only alpha or FDR changed (identical permutations)."""
+    n_cells = len(base["ntl"])
+    sig = np.zeros(n_cells, dtype=bool)
+    f_idx = np.flatnonzero(res.focal_mask)
+    if f_idx.size:
+        p_f = res.raw_p[f_idx]
+        sig[f_idx] = bh_reject(p_f, alpha) if fdr else (p_f < alpha)
+    return sig & (res.quad_code == 0)
+
+
+def run_specs(base: dict, specs: list[dict], base_hh, progress=None,
+              base_result=None) -> tuple[pd.DataFrame, np.ndarray]:
 
     area = np.asarray(base["area_km2"], float)
     tot = max(float(area.sum()), 1e-12)
     base_hh = np.asarray(base_hh, bool)
+    cached_base = base_result if (
+        base_result is not None
+        and getattr(base_result, "raw_p", None) is not None
+        and getattr(base_result, "focal_mask", None) is not None
+        and getattr(base_result, "quad_code", None) is not None
+    ) else None
     cols = [base_hh]
     rows = [{"Biến thể": "Bản gốc", "Nhóm": "base", "Số ô HH": int(base_hh.sum()),
              "% diện tích HH": float(area[base_hh].sum() / tot * 100), "Jaccard": 1.0}]
     for i, sp in enumerate(specs):
-        kw = dict(base)
-        kw.update(sp.get("overrides", {}))
-        kw["ntl"] = _apply_transform(base["ntl"], sp.get("transform"))
-        hh = hh_mask(run_lisa(**kw))
+        ov = sp.get("overrides", {})
+        if sp.get("transform") is None and set(ov) <= {"alpha", "fdr"}:
+            if cached_base is None:
+                cached_base = run_lisa(**base)
+            alpha = float(ov.get("alpha", base.get("alpha", 0.05)))
+            fdr = bool(ov.get("fdr", base.get("fdr", True)))
+            hh = _hh_from_inference_only(base, cached_base, alpha=alpha, fdr=fdr)
+        else:
+            kw = dict(base)
+            kw.update(ov)
+            kw["ntl"] = _apply_transform(base["ntl"], sp.get("transform"))
+            hh = hh_mask(run_lisa(**kw))
         cols.append(hh)
         rows.append({"Biến thể": sp["name"], "Nhóm": sp["group"], "Số ô HH": int(hh.sum()),
                      "% diện tích HH": float(area[hh].sum() / tot * 100), "Jaccard": jaccard(base_hh, hh)})
@@ -136,8 +162,21 @@ def maup_compare(base: dict, base_hh, factor: int = 2) -> dict:
     base_hh = np.asarray(base_hh, bool)
     area = np.asarray(base["area_km2"], float)
 
-    lookup = {(int(a), int(b)): i for i, (a, b) in enumerate(agg["block_keys"])}
-    owner = np.array([lookup[(int(a), int(b))] for a, b in agg["block_of_cell"]])
+    keys_arr = np.asarray(agg["block_keys"], dtype=np.int64)
+    boc = np.asarray(agg["block_of_cell"], dtype=np.int64)
+    if keys_arr.size and boc.size:
+        min_bx = int(min(keys_arr[:, 0].min(), boc[:, 0].min()))
+        min_by = int(min(keys_arr[:, 1].min(), boc[:, 1].min()))
+        span_y = int(max(keys_arr[:, 1].max(), boc[:, 1].max()) - min_by) + 1
+        sorted_k = (keys_arr[:, 0] - min_bx) * span_y + (keys_arr[:, 1] - min_by)
+        if np.all(sorted_k[1:] > sorted_k[:-1]):
+            cell_k = (boc[:, 0] - min_bx) * span_y + (boc[:, 1] - min_by)
+            owner = np.searchsorted(sorted_k, cell_k)
+        else:
+            lookup = {(int(a), int(b)): i for i, (a, b) in enumerate(keys_arr)}
+            owner = np.array([lookup[(int(a), int(b))] for a, b in boc])
+    else:
+        owner = np.empty(0, dtype=np.int64)
     fine_in_hh_big = hh_big[owner]
     area_big = np.asarray(agg["area_km2"], float)
     hh_area = float(area[base_hh].sum())

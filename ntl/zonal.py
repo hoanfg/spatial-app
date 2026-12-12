@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import os
-import tempfile
 from time import perf_counter
 
 import numpy as np
@@ -15,6 +13,23 @@ def read_valid_band(src, clip_negative: bool = True):
     return np.maximum(arr, 0.0) if clip_negative else arr
 
 
+def _exact_extract_call(source, vector, ops, *, include_cols):
+    """Invoke exactextract with raster-sequential strategy when supported."""
+    import exactextract
+
+    try:
+        return exactextract.exact_extract(
+            source, vector, ops, include_cols=include_cols,
+            output="pandas", strategy="raster-sequential",
+        )
+    except TypeError as exc:
+        if "strategy" not in str(exc):
+            raise
+        return exactextract.exact_extract(
+            source, vector, ops, include_cols=include_cols, output="pandas",
+        )
+
+
 def zonal_stat(tif_bytes: bytes, grid_wgs, stat: str = "mean", clip_negative: bool = True,
                id_col: str = "grid_id", fill_missing: float | None = 0.0,
                band: int = 1) -> pd.Series:
@@ -23,37 +38,38 @@ def zonal_stat(tif_bytes: bytes, grid_wgs, stat: str = "mean", clip_negative: bo
     Missing, masked, and nonfinite pixels are excluded. ``clip_negative`` only
     clips valid negative observations; ``fill_missing=None`` preserves NaN.
     """
-    from exactextract import exact_extract
-    import rasterio
+    from exactextract.raster import RasterioRasterSource
     from rasterio.io import MemoryFile
 
-    with MemoryFile(tif_bytes) as mf:
-        with mf.open() as src:
-            arr = src.read(band, masked=True).astype("float32").filled(np.nan)
-            arr[~np.isfinite(arr)] = np.nan
-            if clip_negative:
-                arr = np.maximum(arr, 0.0)
-            crs, transform, h, w = src.crs, src.transform, src.height, src.width
+    with MemoryFile(tif_bytes) as mf, mf.open() as src:
+        arr = src.read(band, masked=True).astype("float32").filled(np.nan)
+        arr[~np.isfinite(arr)] = np.nan
+        if clip_negative:
+            arr = np.maximum(arr, 0.0)
+        crs, transform, h, w = src.crs, src.transform, src.height, src.width
 
-    tmp = None
-    try:
-        with tempfile.NamedTemporaryFile(suffix=".tif", delete=False) as tf:
-            tmp = tf.name
-        with rasterio.open(tmp, "w", driver="GTiff", height=h, width=w, count=1,
-                           dtype="float32", crs=crs, transform=transform, nodata=np.nan) as dst:
+    with MemoryFile() as normalized_file:
+        with normalized_file.open(
+            driver="GTiff", height=h, width=w, count=1,
+            dtype="float32", crs=crs, transform=transform, nodata=np.nan,
+        ) as dst:
             dst.write(arr, 1)
-        df = exact_extract(tmp, grid_wgs[[id_col, "geometry"]], [stat], include_cols=[id_col], output="pandas")
-    finally:
-        if tmp and os.path.exists(tmp):
-            try:
-                os.remove(tmp)
-            except OSError:
-                pass
+        with normalized_file.open() as normalized:
+            layer = RasterioRasterSource(normalized, band_idx=1, name="v")
+            df = _exact_extract_call(
+                [layer], grid_wgs[[id_col, "geometry"]], [stat], include_cols=[id_col],
+            )
     col = next(c for c in df.columns if stat in str(c).lower())
-    df[id_col] = pd.to_numeric(df[id_col], errors="coerce").astype("int64")
+    df_ids = pd.to_numeric(df[id_col], errors="coerce").to_numpy(dtype="int64")
     vals = pd.to_numeric(df[col], errors="coerce")
-    merged = grid_wgs[[id_col]].merge(pd.DataFrame({id_col: df[id_col], "v": vals}), on=id_col, how="left")
-    out = merged["v"]
+    grid_ids = pd.to_numeric(grid_wgs[id_col], errors="coerce").to_numpy(dtype="int64")
+    if df_ids.shape == grid_ids.shape and np.array_equal(df_ids, grid_ids):
+        out = vals.reset_index(drop=True)
+    else:
+        merged = grid_wgs[[id_col]].merge(
+            pd.DataFrame({id_col: df_ids, "v": vals}), on=id_col, how="left",
+        )
+        out = merged["v"].reset_index(drop=True)
     if fill_missing is not None:
         out = out.fillna(fill_missing)
     return out.reset_index(drop=True)
@@ -106,17 +122,17 @@ def zonal_sum_native(tif_bytes: bytes, grid, *, id_col: str = "grid_id",
 
 def zonal_mean_multiband(tif_bytes: bytes, grid, *, bands: tuple[int, ...],
                          names: tuple[str, ...], id_col: str = "grid_id",
+                         clip_bands: tuple[int, ...] = (),
                          timings: dict | None = None) -> pd.DataFrame:
     """Calculate area-weighted quality means together, preserving old numeric semantics.
 
     The legacy path called zonal_stat five times, repeatedly decoding/writing
     each quality band and traversing the same polygons. Here a single in-memory
-    five-band float32 raster retains the identical nodata/NaN policy, while
-    exactextract processes all named sources in a single invocation.
+    multiband float32 raster retains the identical nodata/NaN policy, while
+    exactextract processes all named sources in a single raster-sequential scan.
 
     The input remains read-only; no changes to VIIRS, LISA or GHSL values.
     """
-    from exactextract import exact_extract
     from exactextract.raster import RasterioRasterSource
     from rasterio.io import MemoryFile
 
@@ -126,9 +142,14 @@ def zonal_mean_multiband(tif_bytes: bytes, grid, *, bands: tuple[int, ...],
         return pd.DataFrame(columns=names, index=grid.index).reset_index(drop=True)
 
     started = perf_counter()
+    clip_set = set(clip_bands)
     with MemoryFile(tif_bytes) as source_file, source_file.open() as source:
         stack = source.read(list(bands), masked=True).astype("float32").filled(np.nan)
         stack[~np.isfinite(stack)] = np.nan
+        if clip_set:
+            for band_idx, band_no in enumerate(bands):
+                if band_no in clip_set:
+                    stack[band_idx] = np.maximum(stack[band_idx], 0.0)
         if timings is not None:
             timings['raster_read_normalize_s'] = round(perf_counter() - started, 4)
 
@@ -148,9 +169,8 @@ def zonal_mean_multiband(tif_bytes: bytes, grid, *, bands: tuple[int, ...],
                     for i, name in enumerate(names, start=1)
                 ]
                 started = perf_counter()
-                data = exact_extract(
-                    layers, grid[[id_col, "geometry"]], ["mean"],
-                    include_cols=[id_col], output="pandas"
+                data = _exact_extract_call(
+                    layers, grid[[id_col, "geometry"]], ["mean"], include_cols=[id_col],
                 )
                 if timings is not None:
                     timings['polygon_extract_s'] = round(perf_counter() - started, 4)
@@ -162,14 +182,16 @@ def zonal_mean_multiband(tif_bytes: bytes, grid, *, bands: tuple[int, ...],
             "Unexpected multi-band zonal columns: "
             + ", ".join(map(str, data.columns))
         )
-    data[id_col] = pd.to_numeric(data[id_col], errors="coerce").astype("int64")
+    data_ids = pd.to_numeric(data[id_col], errors="coerce").to_numpy(dtype="int64")
+    grid_ids = pd.to_numeric(grid[id_col], errors="coerce").to_numpy(dtype="int64")
     columns = {name: pd.to_numeric(data[f"{name}_mean"], errors="coerce")
                for name in names}
-    table = pd.DataFrame({id_col: data[id_col], **columns})
-    # Match the old one-band merge: preserve input order, NaN for missing
-    # intersections, and source grid_id identity (including reordered cells).
-    merged = grid[[id_col]].merge(table, on=id_col, how="left")
-    result = merged[list(names)].reset_index(drop=True)
+    if data_ids.shape == grid_ids.shape and np.array_equal(data_ids, grid_ids):
+        result = pd.DataFrame(columns).reset_index(drop=True)
+    else:
+        table = pd.DataFrame({id_col: data_ids, **columns})
+        merged = grid[[id_col]].merge(table, on=id_col, how="left")
+        result = merged[list(names)].reset_index(drop=True)
     if timings is not None:
         timings['join_s'] = round(perf_counter() - started, 4)
     return result
