@@ -641,14 +641,17 @@ def _loc_page_step(delta):
 
 
 def _pick_locality(ckey, state, cfile):
-
-    st.session_state["sb_opt_country"] = ckey
-    st.session_state[f"sb_opt_state::{ckey}"] = state
-    ck = f"sb_opt_county::{ckey}::{state}"
-    if cfile:
-        st.session_state[ck] = cfile
-    else:
-        st.session_state.pop(ck, None)
+    st.session_state["_sel_country"] = ckey
+    st.session_state["_sel_state"] = state
+    st.session_state["_sel_county"] = cfile
+    for lg in ("vi", "en"):
+        st.session_state[f"sb_opt_country::{lg}"] = ckey
+        st.session_state[f"sb_opt_state::{lg}::{ckey}"] = state
+        ck = f"sb_opt_county::{lg}::{ckey}::{state}"
+        if cfile:
+            st.session_state[ck] = cfile
+        else:
+            st.session_state.pop(ck, None)
     st.session_state["loc_q"] = ""
     st.session_state["loc_page"] = 0
 
@@ -811,7 +814,7 @@ TEXT = {
         "subtitle": "Built for Spatial econometrics",
         "sb_spatial": "1. Spatial parameters",
         "country": "Country",
-        "state": "State / Province / City",
+        "state": "State / Province",
         "county": "District",
         "sb_analytic": "2. Analytical parameters",
         "cell": "Grid resolution (meters)",
@@ -1473,6 +1476,8 @@ def morans_i(grid: gpd.GeoDataFrame, values: np.ndarray, size: int, perms: int =
 
 
 def make_colormap(mode: str, vmax: float, caption: str):
+    import inspect
+
     colors = ["#000000", "#4a1a00", "#b34700", "#ffaa00", "#ffee55", "#ffffff"]
     t = np.linspace(0, 1, len(colors))
     if mode == "linear":
@@ -1483,7 +1488,12 @@ def make_colormap(mode: str, vmax: float, caption: str):
         idx = np.expm1(t * np.log1p(vmax))
     idx = np.maximum.accumulate(idx + np.arange(len(idx)) * 1e-9)
     idx[0], idx[-1] = 0.0, vmax
-    cmap = cm.LinearColormap(colors=colors, index=[float(v) for v in idx], vmin=0.0, vmax=vmax)
+    kwargs = {}
+    if vmax > 0 and "tick_labels" in inspect.signature(cm.LinearColormap.__init__).parameters:
+        kwargs["tick_labels"] = [round(float(vmax * k / 4), 2) for k in range(5)]
+    cmap = cm.LinearColormap(
+        colors=colors, index=[float(v) for v in idx], vmin=0.0, vmax=vmax, **kwargs
+    )
     cmap.caption = caption
     return cmap
 
@@ -1699,13 +1709,21 @@ with _cL:
 
 
     country_keys = sorted(COUNTRIES.keys(), key=lambda k: _natkey(country_label(k, LANG)))
-    if st.session_state.get("sb_opt_country") not in country_keys:
-        st.session_state.pop("sb_opt_country", None)
-    _loc = st.columns(3)
+    c_wkey = f"sb_opt_country::{LANG}"
+    lang_switched = st.session_state.get("_prev_lang") != LANG
+    if lang_switched:
+        st.session_state["_prev_lang"] = LANG
+        if st.session_state.get("_sel_country") in country_keys:
+            st.session_state[c_wkey] = st.session_state["_sel_country"]
+    if st.session_state.get(c_wkey) not in country_keys:
+        canon_c = st.session_state.get("_sel_country")
+        st.session_state[c_wkey] = canon_c if canon_c in country_keys else country_keys[0]
+    _loc = st.columns(3, vertical_alignment="bottom")
     sel_country = _loc[0].selectbox(
         L["country"], country_keys, format_func=lambda k: country_label(k, LANG),
-        key="sb_opt_country", help=H["country"],
+        key=c_wkey, help=H["country"],
     )
+    st.session_state["_sel_country"] = sel_country
     c_info = COUNTRIES[sel_country]
     country_path = c_info["path"]
     sel_iso = c_info["iso3"]
@@ -1719,13 +1737,20 @@ with _cL:
          st.warning(L["no_state"])
          st.stop()
 
+    s_wkey = f"sb_opt_state::{LANG}::{sel_country}"
+    if lang_switched and st.session_state.get("_sel_state") in states:
+        st.session_state[s_wkey] = st.session_state["_sel_state"]
+    if st.session_state.get(s_wkey) not in states:
+        canon_s = st.session_state.get("_sel_state")
+        st.session_state[s_wkey] = canon_s if canon_s in states else states[0]
     sel_state = _loc[1].selectbox(
          L["state"],
          states,
          format_func=lambda s: clean_state(s, iso=sel_iso, lang=LANG),
-         key=f"sb_opt_state::{sel_country}",
+         key=s_wkey,
          help=H["state"],
      )
+    st.session_state["_sel_state"] = sel_state
 
     counties = list_counties(country_path, sel_state)
     if not counties:
@@ -1736,13 +1761,20 @@ with _cL:
          counties.keys(),
          key=lambda f: _natkey(clean_county(counties[f], iso=sel_iso, lang=LANG)),
      )
+    f_wkey = f"sb_opt_county::{LANG}::{sel_country}::{sel_state}"
+    if lang_switched and st.session_state.get("_sel_county") in county_files_sorted:
+        st.session_state[f_wkey] = st.session_state["_sel_county"]
+    if st.session_state.get(f_wkey) not in county_files_sorted:
+        canon_f = st.session_state.get("_sel_county")
+        st.session_state[f_wkey] = canon_f if canon_f in county_files_sorted else county_files_sorted[0]
     sel_county_file = _loc[2].selectbox(
          L["county"],
          county_files_sorted,
          format_func=lambda f: clean_county(counties[f], iso=sel_iso, lang=LANG),
-         key=f"sb_opt_county::{sel_country}::{sel_state}",
+         key=f_wkey,
          help=H["county"],
      )
+    st.session_state["_sel_county"] = sel_county_file
     raw_county_label = counties[sel_county_file]
     sel_county = clean_county(raw_county_label, iso=sel_iso, lang=LANG)
     file_path = os.path.join(country_path, sel_state, sel_county_file)

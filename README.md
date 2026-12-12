@@ -755,7 +755,7 @@ Three additions that report how much the result depends on pipeline and analytic
 
 **Evidence and runtime.** The completed V11 NTL/LISA validation for Shanghai, Bao'an and Qimen is summarized in the [validation guide](validation/README.md), with archived inputs and outputs indexed by the recovered manifest. Not every binary is expanded in the current checkout, but the scientific check is not pending. The performance JSON records stage times, process RSS, the deployed commit when available and A02 substep timings. One Bao'an run after the multiband change did not show an A02 speedup. Repeated comparable runs and a complete service-to-CSV check remain open.
 
-Code: `ntl/data_quality.py`, `ntl/semantics.py`, `ntl/robustness.py`, `ntl/validation.py`, `ntl/zonal.py`, `ntl/ee_extra.py`, `ntl/ghsl_native.py`, `ntl/performance.py`. The [validation guide](validation/README.md) distinguishes synthetic tests, recorded field checks and remaining work.
+Code: `ntl/data_quality.py`, `ntl/semantics.py`, `ntl/robustness.py`, `ntl/validation.py`, `ntl/zonal.py`, `ntl/ee_extra.py`, `ntl/ghsl_native.py`, `ntl/performance.py`. For the unified status index across all audit codes (`A01-A12`, `V11`, `G01-G29`) and the folder map separating field vs. synthetic evidence, see the [validation guide](validation/README.md).
 
 ## IV. Memory safeguard algorithms
 

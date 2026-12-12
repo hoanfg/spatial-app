@@ -763,7 +763,7 @@ Ba phần bổ sung cho biết kết quả phụ thuộc bao nhiêu vào lựa c
 
 **Bằng chứng và hiệu năng.** Kiểm chứng V11 NTL/LISA tại Thượng Hải, Bảo An và Kỳ Môn đã hoàn tất và được tóm tắt trong [hướng dẫn kiểm chứng](validation/README-vi.md); đầu vào và kết quả lưu trữ được lập danh mục trong manifest phục hồi. Không phải mọi tệp nhị phân đều được bung trong checkout, nhưng phép kiểm khoa học không còn ở trạng thái chờ. JSON hiệu năng ghi thời gian từng bước, RSS tiến trình, mã commit triển khai khi có và thời gian các bước A02. Một lượt Bảo An sau thay đổi xử lý nhiều dải chưa cho thấy A02 chạy nhanh hơn. Vẫn cần nhiều lượt đo cùng cấu hình và một phép kiểm đầy đủ từ dịch vụ đến CSV.
 
-Mã nguồn: `ntl/data_quality.py`, `ntl/semantics.py`, `ntl/robustness.py`, `ntl/validation.py`, `ntl/zonal.py`, `ntl/ee_extra.py`, `ntl/ghsl_native.py`, `ntl/performance.py`. [Hướng dẫn kiểm chứng](validation/README-vi.md) tách rõ test nhân tạo, kết quả thực địa đã ghi và việc còn thiếu.
+Mã nguồn: `ntl/data_quality.py`, `ntl/semantics.py`, `ntl/robustness.py`, `ntl/validation.py`, `ntl/zonal.py`, `ntl/ee_extra.py`, `ntl/ghsl_native.py`, `ntl/performance.py`. Xem bảng tổng hợp trạng thái hợp nhất (`A01-A12`, `V11`, `G01-G29`) và bản đồ thư mục tách biệt dữ liệu thực địa với mô phỏng nhân tạo tại [hướng dẫn kiểm chứng](validation/README-vi.md).
 
 ## IV. Thuật toán quản trị tài nguyên bộ nhớ (memory safeguards)
 
