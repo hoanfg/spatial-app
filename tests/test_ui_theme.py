@@ -28,3 +28,21 @@ def test_light_signature_keeps_empty_cells_inside_irregular_boundary():
     assert 'style="--c:2"' in html
     assert len(re.findall(r"<i\b", html)) == 4
     assert html.count('class="e"') == 1
+
+
+def test_metric_label_css_disables_truncation():
+    from pathlib import Path
+    theme_src = (Path(__file__).resolve().parents[1] / "ntl" / "ui_theme.py").read_text(encoding="utf-8")
+    assert "white-space:normal" in theme_src
+    assert "text-overflow:clip" in theme_src
+
+
+def test_lisa_ui_intro_has_no_raw_markdown_and_map_has_bounds_guard():
+    from pathlib import Path
+    lisa_src = (Path(__file__).resolve().parents[1] / "ntl" / "lisa_ui.py").read_text(encoding="utf-8")
+    assert "**light hot/cold spots**" not in lisa_src
+    assert "<strong>light hot/cold spots</strong>" in lisa_src
+    assert "class _FitLisaBounds" in lisa_src
+    assert "ResizeObserver" in lisa_src
+    assert "Number.isFinite(c0.lat)" in lisa_src
+

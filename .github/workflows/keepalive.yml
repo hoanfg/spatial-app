@@ -1,7 +1,7 @@
 name: keep-streamlit-awake
 on:
   schedule:
-    - cron: "17 */3 * * *"
+    - cron: "17 */2 * * *"
   workflow_dispatch:
 
 jobs:
@@ -41,6 +41,7 @@ jobs:
               )
 
           ok = False
+          was_asleep = False
           with sync_playwright() as p:
               b = p.chromium.launch()
               page = b.new_page(viewport={"width": 1280, "height": 720})
@@ -62,14 +63,20 @@ jobs:
                           btn = page.get_by_role("button", name="Yes, get this app back up!")
                           if btn.count() > 0 and btn.first.is_visible():
                               print("App đang ngủ. Bấm nút đánh thức...")
+                              was_asleep = True
                               btn.first.click()
                               start = time.time() + 60   # cho thêm thời gian boot sau khi đánh thức
                               page.wait_for_timeout(5000)
                               continue
                           if app_ready(page):
-                              print(f"Đã thấy giao diện app (lần thử {attempt}).")
+                              print(f"Đã thấy giao diện app (lần thử {attempt}, was_asleep={was_asleep}).")
                               ok = True
-                              page.wait_for_timeout(3000)
+                              try:
+                                  page.mouse.move(640, 360)
+                                  page.mouse.wheel(0, 120)
+                              except Exception:
+                                  pass
+                              page.wait_for_timeout(15000)
                               break
                           page.wait_for_timeout(3000)
                       if ok:

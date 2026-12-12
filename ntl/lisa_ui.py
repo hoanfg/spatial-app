@@ -106,7 +106,7 @@ T = {
     },
     "en": {
         "title": "LISA & Data bridge for panel regression",
-        "intro": "Detect **light hot/cold spots** with Local Moran's I and export panel-regression-ready variables.",
+        "intro": "Detect <strong>light hot/cold spots</strong> with Local Moran's I and export panel-regression-ready variables.",
         "params": "LISA test parameters",
         "p_stat": "Statistical test", "p_data": "Data handling", "p_cluster": "Cluster rules",
         "perms": "Permutations", "alpha": "Significance α", "fdr": "FDR correction (Benjamini–Hochberg)",
@@ -332,6 +332,41 @@ def _legend_guide_html(L):
     return f'<div class="lisa-leg">{cards}</div>'
 
 
+class _FitLisaBounds(MacroElement):
+    """Fit the LISA Folium map to ``bounds`` once its iframe/tab container is visible."""
+
+    _template = Template(
+        """
+        {% macro script(this, kwargs) %}
+        (function () {
+            var map = {{ this._parent.get_name() }};
+            var B = {{ this.b }};
+            var c = map.getContainer();
+            var user = false;
+            ['mousedown', 'touchstart', 'wheel'].forEach(function (ev) {
+                c.addEventListener(ev, function () { user = true; }, {passive: true});
+            });
+            function fit() {
+                if (user || !c || c.clientWidth < 50 || c.clientHeight < 50) { return; }
+                map.invalidateSize({animate: false});
+                map.fitBounds(B, {animate: false});
+            }
+            fit();
+            if (window.ResizeObserver) { new ResizeObserver(fit).observe(c); }
+            window.addEventListener('load', fit);
+            window.addEventListener('resize', fit);
+            [150, 500, 1200, 2500].forEach(function (t) { setTimeout(fit, t); });
+        })();
+        {% endmacro %}
+        """
+    )
+
+    def __init__(self, bounds):
+        super().__init__()
+        self._name = "FitLisaBounds"
+        self.b = json.dumps(bounds)
+
+
 class _LisaIntro(MacroElement):
     _template = Template(
         """
@@ -342,49 +377,69 @@ class _LisaIntro(MacroElement):
             var C = {{ this.cfg }};
             if (!C.on) { return; }
             if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) { return; }
-            var items = [];
-            layer.eachLayer(function (l) { if (l.getBounds) { items.push(l); } });
-            var N = items.length;
-            var ripple = !!C.ripple && N > 0 && N <= C.max;
-            var c0 = map.getCenter(), z0 = map.getZoom();
-            if (C.fly) { map.setView(c0, Math.max(z0 - 2, 1), {animate: false}); }
-            var base = [], dist = [], last = [], i, d, o, ctr, dx, dy, dmax = 1e-12;
-            if (ripple) {
-                for (i = 0; i < N; i++) {
-                    o = items[i].options;
-                    ctr = items[i].getBounds().getCenter();
-                    dx = ctr.lng - C.cx; dy = ctr.lat - C.cy;
-                    d = Math.sqrt(dx * dx + dy * dy);
-                    base.push([o.fillOpacity == null ? 0.2 : o.fillOpacity, o.opacity == null ? 1 : o.opacity]);
-                    dist.push(d); last.push(0);
-                    if (d > dmax) { dmax = d; }
+            var started = false;
+            var c = map.getContainer();
+            function runIntro() {
+                if (started || !c || c.clientWidth < 50 || c.clientHeight < 50) { return; }
+                map.invalidateSize({animate: false});
+                if (Array.isArray(C.bounds) && C.bounds.length === 2) {
+                    map.fitBounds(C.bounds, {animate: false});
                 }
-                for (i = 0; i < N; i++) {
-                    dist[i] = dist[i] / dmax;
-                    items[i].setStyle({fillOpacity: 0, opacity: 0});
-                }
-            }
-            setTimeout(function () {
-                if (C.fly) { map.flyTo(c0, z0, {duration: 1.7, easeLinearity: 0.25}); }
-                if (!ripple) { return; }
-                var t0 = null;
-                function step(ts) {
-                    if (t0 === null) { t0 = ts; }
-                    var t = Math.min(1, (ts - t0) / C.dur), j, p;
-                    for (j = 0; j < N; j++) {
-                        p = (t - 0.55 * dist[j]) / 0.45;
-                        p = p < 0 ? 0 : (p > 1 ? 1 : p);
-                        p = p * p * (3 - 2 * p);
-                        if (t >= 1) { p = 1; }
-                        if (p !== last[j]) {
-                            last[j] = p;
-                            items[j].setStyle({fillOpacity: base[j][0] * p, opacity: base[j][1] * p});
-                        }
+                var c0 = map.getCenter(), z0 = map.getZoom();
+                if (!c0 || !Number.isFinite(c0.lat) || !Number.isFinite(c0.lng) || !Number.isFinite(z0)) { return; }
+                started = true;
+                var items = [];
+                layer.eachLayer(function (l) { if (l.getBounds) { items.push(l); } });
+                var N = items.length;
+                var ripple = !!C.ripple && N > 0 && N <= C.max;
+                if (C.fly) { map.setView(c0, Math.max(z0 - 2, 1), {animate: false}); }
+                var base = [], dist = [], last = [], i, d, o, ctr, dx, dy, dmax = 1e-12;
+                if (ripple) {
+                    for (i = 0; i < N; i++) {
+                        o = items[i].options;
+                        ctr = items[i].getBounds().getCenter();
+                        dx = ctr.lng - C.cx; dy = ctr.lat - C.cy;
+                        d = (Number.isFinite(dx) && Number.isFinite(dy)) ? Math.sqrt(dx * dx + dy * dy) : 0;
+                        base.push([o.fillOpacity == null ? 0.2 : o.fillOpacity, o.opacity == null ? 1 : o.opacity]);
+                        dist.push(d); last.push(0);
+                        if (d > dmax) { dmax = d; }
                     }
-                    if (t < 1) { requestAnimationFrame(step); }
+                    for (i = 0; i < N; i++) {
+                        dist[i] = dist[i] / dmax;
+                        items[i].setStyle({fillOpacity: 0, opacity: 0});
+                    }
                 }
-                requestAnimationFrame(step);
-            }, 350);
+                setTimeout(function () {
+                    if (C.fly) { map.flyTo(c0, z0, {duration: 1.7, easeLinearity: 0.25}); }
+                    if (!ripple) { return; }
+                    var t0 = null;
+                    function step(ts) {
+                        if (t0 === null) { t0 = ts; }
+                        var t = Math.min(1, (ts - t0) / C.dur), j, p;
+                        for (j = 0; j < N; j++) {
+                            p = (t - 0.55 * dist[j]) / 0.45;
+                            p = p < 0 ? 0 : (p > 1 ? 1 : p);
+                            p = p * p * (3 - 2 * p);
+                            if (t >= 1) { p = 1; }
+                            if (p !== last[j]) {
+                                last[j] = p;
+                                items[j].setStyle({fillOpacity: base[j][0] * p, opacity: base[j][1] * p});
+                            }
+                        }
+                        if (t < 1) { requestAnimationFrame(step); }
+                    }
+                    requestAnimationFrame(step);
+                }, 350);
+            }
+            runIntro();
+            if (window.ResizeObserver && !started) {
+                var ro = new ResizeObserver(function () {
+                    runIntro();
+                    if (started) { ro.disconnect(); }
+                });
+                ro.observe(c);
+            }
+            [150, 500, 1200].forEach(function (t) { setTimeout(runIntro, t); });
         })();
         {% endmacro %}
         """
@@ -895,9 +950,16 @@ def render_lisa_tab(res, grid_utm, export_df, *, lang="vi", region_id="region", 
     }, geometry=sub.values, crs=4326)
 
     minx, miny, maxx, maxy = res["boundary_wgs"].total_bounds
+    if not np.isfinite([minx, miny, maxx, maxy]).all():
+        minx, miny, maxx, maxy = gj.total_bounds
+    has_bounds = bool(np.isfinite([minx, miny, maxx, maxy]).all())
+    center_lat = float((miny + maxy) / 2) if has_bounds else 0.0
+    center_lon = float((minx + maxx) / 2) if has_bounds else 0.0
+    fit_b = [[float(miny), float(minx)], [float(maxy), float(maxx)]] if has_bounds else None
 
     m = folium.Map(
-        location=[(miny + maxy) / 2, (minx + maxx) / 2],
+        location=[center_lat, center_lon],
+        zoom_start=10,
         tiles="https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}",
         attr="Esri",
         control_scale=True,
@@ -905,7 +967,8 @@ def render_lisa_tab(res, grid_utm, export_df, *, lang="vi", region_id="region", 
         no_wrap=True,
         max_zoom=16,
     )
-    m.fit_bounds([[miny, minx], [maxy, maxx]])
+    if fit_b is not None:
+        _FitLisaBounds(fit_b).add_to(m)
 
     lisa_layer = folium.GeoJson(
         gj, name="LISA",
@@ -925,7 +988,7 @@ def render_lisa_tab(res, grid_utm, export_df, *, lang="vi", region_id="region", 
     m.get_root().header.add_child(folium.Element(LISA_MAP_CSS))
     _LisaIntro(lisa_layer, {
         "on": True, "fly": bool(just_computed), "ripple": bool(just_computed), "max": 9000, "dur": 1500,
-        "cx": float((minx + maxx) / 2), "cy": float((miny + maxy) / 2),
+        "cx": center_lon, "cy": center_lat, "bounds": fit_b,
     }).add_to(m)
     m.get_root().html.add_child(folium.Element(_legend(lang)))
     import streamlit.components.v1 as components

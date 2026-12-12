@@ -100,13 +100,15 @@ html.ntl-calm .ntl-field i.t,html.ntl-calm .ntl-field i.r{animation:ntlLit .5s c
 
 div[data-testid="stHorizontalBlock"]:has(div[data-testid="stMetric"]){gap:0!important;
   border-top:1px solid var(--ntl-line);border-bottom:1px solid var(--ntl-line)}
-div[data-testid="stHorizontalBlock"]:has(div[data-testid="stMetric"])>div{padding:16px 20px}
+div[data-testid="stHorizontalBlock"]:has(div[data-testid="stMetric"])>div{padding:12px 12px}
 div[data-testid="stHorizontalBlock"]:has(div[data-testid="stMetric"])>div:first-child{padding-left:2px}
 div[data-testid="stHorizontalBlock"]:has(div[data-testid="stMetric"])>div:not(:first-child){border-left:1px solid var(--ntl-line)}
 div[data-testid="stMetric"]{background:none!important;border:0!important;padding:0!important;border-radius:0}
-div[data-testid="stMetricValue"]{font-family:var(--ntl-display);font-weight:600;font-size:1.9rem;letter-spacing:-.02em;
+div[data-testid="stMetricValue"]{font-family:var(--ntl-display);font-weight:600;font-size:clamp(1.25rem,1.5vw,1.75rem);letter-spacing:-.02em;
   line-height:1.15;font-variant-numeric:tabular-nums}
-div[data-testid="stMetricLabel"] p{font-size:.84rem;opacity:.68;text-transform:none;letter-spacing:0}
+div[data-testid="stMetricValue"]>div,div[data-testid="stMetricLabel"] p,div[data-testid="stMetricLabel"]>div{
+  white-space:normal!important;overflow:visible!important;text-overflow:clip!important}
+div[data-testid="stMetricLabel"] p{font-size:.84rem;opacity:.68;text-transform:none;letter-spacing:0;line-height:1.25}
 
 /* ================= TAB ================= */
 div[data-baseweb="tab-list"]{gap:30px;border-bottom:1px solid var(--ntl-line)}
@@ -446,7 +448,7 @@ button[data-testid="stBaseButton-primary"]:hover:not(:disabled){box-shadow:none;
 @media (max-width:640px){.ntl-sig{width:100%;max-width:260px}}
 
 /* ----- số đo = đồng hồ đọc số ----- */
-div[data-testid="stMetricLabel"] p{font-family:var(--ntl-mono);font-size:.68rem;letter-spacing:.07em;text-transform:uppercase;opacity:.66}
+div[data-testid="stMetricLabel"] p{font-family:var(--ntl-mono);font-size:.68rem;letter-spacing:.07em;text-transform:uppercase;opacity:.66;white-space:normal;overflow:visible;text-overflow:clip;line-height:1.25}
 div[data-testid="stMetricValue"]{font-family:var(--ntl-display);font-weight:600;font-variant-numeric:tabular-nums}
 
 /* ----- tab sections: number headings only after the dynamic DOM is stable ----- */
