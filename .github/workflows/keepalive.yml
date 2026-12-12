@@ -1,8 +1,6 @@
 name: keep-streamlit-awake
 on:
   schedule:
-    # Backup schedule (GitHub Actions free-tier cron can lag 12-17h, exceeding Streamlit's 12h sleep timeout).
-    # For reliable 4-6h wakeups, trigger `workflow_dispatch` externally via cron-job.org.
     - cron: "17 */2 * * *"
   workflow_dispatch:
 
