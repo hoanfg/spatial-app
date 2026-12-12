@@ -790,3 +790,32 @@ def place_banner(place: str, facts, signature=None, coord=None) -> None:
 
 def section(title: str) -> None:
     st.markdown(f'<div class="ntl-sec">{_esc(title)}</div>', unsafe_allow_html=True)
+
+
+def compute_bounds_zoom(
+    minx: float,
+    miny: float,
+    maxx: float,
+    maxy: float,
+    width_px: int = 900,
+    height_px: int = 640,
+    min_zoom: int = 2,
+    max_zoom: int = 15,
+) -> int:
+    """Compute a Web Mercator integer zoom level that fits ``(minx, miny, maxx, maxy)``."""
+    if not all(math.isfinite(float(v)) for v in (minx, miny, maxx, maxy)):
+        return 10
+    min_lat = max(-85.0, min(85.0, float(miny)))
+    max_lat = max(-85.0, min(85.0, float(maxy)))
+
+    def _lat_rad(lat: float) -> float:
+        return math.log(math.tan(math.pi / 4.0 + math.radians(lat) / 2.0))
+
+    frac_y = abs(_lat_rad(max_lat) - _lat_rad(min_lat)) / (2.0 * math.pi)
+    frac_x = abs(float(maxx) - float(minx)) / 360.0
+    if frac_x < 1e-9 and frac_y < 1e-9:
+        return 13
+    zoom_x = math.log2((width_px * 0.85) / (256.0 * max(frac_x, 1e-9)))
+    zoom_y = math.log2((height_px * 0.85) / (256.0 * max(frac_y, 1e-9)))
+    return max(int(min_zoom), min(int(max_zoom), int(math.floor(min(zoom_x, zoom_y)))))
+

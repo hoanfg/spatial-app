@@ -64,15 +64,51 @@ def test_complete_neighborhood_ties_and_two_tail():
 
 
 def test_app_raster_rewrites_preserve_nodata():
-    # Both real extraction paths must use the tested mask reader and carry its
+    # Both real extraction paths must delegate to ntl.zonal helpers and carry
     # NaN nodata through to exactextract, before deliberate cell-level filling.
-    tree = ast.parse((Path(__file__).parents[1] / 'app.py').read_text(encoding='utf-8'))
-    readers = [n for n in ast.walk(tree) if isinstance(n, ast.Call)
+    root = Path(__file__).parents[1]
+    app_tree = ast.parse((root / 'app.py').read_text(encoding='utf-8'))
+    readers = [n for n in ast.walk(app_tree) if isinstance(n, ast.Call)
                and isinstance(n.func, ast.Name) and n.func.id == 'read_valid_band']
-    assert len(readers) == 2
-    writers = [n for n in ast.walk(tree) if isinstance(n, ast.Call)
-               and isinstance(n.func, ast.Attribute) and n.func.attr == 'open'
-               and any(k.arg == 'driver' and isinstance(k.value, ast.Constant)
-                       and k.value.value == 'GTiff' for k in n.keywords)]
-    assert len(writers) == 2
-    assert all(any(k.arg == 'nodata' for k in n.keywords) for n in writers)
+    assert len(readers) >= 1
+    app_writers = [n for n in ast.walk(app_tree) if isinstance(n, ast.Call)
+                   and isinstance(n.func, ast.Attribute) and n.func.attr == 'open'
+                   and any(k.arg == 'driver' and isinstance(k.value, ast.Constant)
+                           and k.value.value == 'GTiff' for k in n.keywords)]
+    assert len(app_writers) == 0
+    raw_ee = [n for n in ast.walk(app_tree) if isinstance(n, ast.Call)
+              and isinstance(n.func, ast.Name) and n.func.id == 'exact_extract']
+    assert len(raw_ee) == 0
+    zonal_multiband_calls = [
+        n for n in ast.walk(app_tree) if isinstance(n, ast.Call)
+        and isinstance(n.func, ast.Name) and n.func.id == 'zonal_mean_multiband'
+    ]
+    zonal_stat_calls = [
+        n for n in ast.walk(app_tree) if isinstance(n, ast.Call)
+        and isinstance(n.func, ast.Name) and n.func.id == 'zonal_stat'
+    ]
+    zonal_refs = [
+        n for n in ast.walk(app_tree)
+        if isinstance(n, ast.Name) and n.id in {'zonal_mean_multiband', 'zonal_stat'}
+    ]
+    assert len(zonal_multiband_calls) >= 1
+    assert len(zonal_stat_calls) >= 1
+    assert len(zonal_refs) >= 4
+
+    zonal_tree = ast.parse((root / 'ntl' / 'zonal.py').read_text(encoding='utf-8'))
+    zonal_writers = [
+        n for n in ast.walk(zonal_tree) if isinstance(n, ast.Call)
+        and isinstance(n.func, ast.Attribute) and n.func.attr == 'open'
+        and any(k.arg == 'driver' and isinstance(k.value, ast.Constant)
+                and k.value.value == 'GTiff' for k in n.keywords)
+    ]
+    assert len(zonal_writers) == 2
+    assert all(any(k.arg == 'nodata' for k in n.keywords) for n in zonal_writers)
+    assert any(
+        isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == 'filled'
+        for n in ast.walk(zonal_tree)
+    )
+    assert any(
+        isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == 'isfinite'
+        for n in ast.walk(zonal_tree)
+    )

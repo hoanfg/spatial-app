@@ -40,25 +40,20 @@ def _check_unlabeled_quality_values(src):
     five annual VIIRS quality bands with the producer's exact pixel contracts.
     The fallback is only available to *the app's own six-band download path*.
     """
-    for band_no in (2, 3, 4, 6):
-        # Pixel indicators 0/1, masked outside the downloaded ROI.
-        a = src.read(band_no, masked=True)
-        vals = np.asarray(a.compressed(), dtype=float)
+    stack = src.read([2, 3, 4, 5, 6], masked=True)
+    for pos, band_no in enumerate((2, 3, 4, 6)):
+        arr_idx = 4 if band_no == 6 else pos
+        vals = np.asarray(stack[arr_idx].compressed(), dtype=float)
         if vals.size and (not np.isfinite(vals).all()
                           or np.any((vals < -1e-5) | (vals > 1 + 1e-5))
                           or np.any(np.abs(vals - np.rint(vals)) > 1e-5)):
             return False, f"band_{band_no}_not_binary"
-    count = src.read(5, masked=True)
+    count = stack[3]
     vals = np.asarray(count.compressed(), dtype=float)
     if vals.size and (not np.isfinite(vals).all() or np.any((vals < -1e-5) | (vals > 12 + 1e-5))
                       or np.any(np.abs(vals - np.rint(vals)) > 1e-5)):
         return False, "monthly_count_outside_0_12_or_fractional"
-    # Pixel-level logical coherence of missingness, negative, measured zero,
-    # and monthly support. Compare only on the common valid pixel footprint.
-    observed = src.read(2, masked=True)
-    negative = src.read(3, masked=True)
-    zero = src.read(4, masked=True)
-    low_month = src.read(6, masked=True)
+    observed, negative, zero, low_month = stack[0], stack[1], stack[2], stack[4]
     common = ~(np.ma.getmaskarray(observed) | np.ma.getmaskarray(negative)
                | np.ma.getmaskarray(zero) | np.ma.getmaskarray(count)
                | np.ma.getmaskarray(low_month))
@@ -106,6 +101,18 @@ def quality_raster_schema(tif_bytes: bytes, *, trusted_producer: bool = False) -
         return details
 
 
+def finalize_quality_frame(out: pd.DataFrame, info: dict) -> pd.DataFrame:
+    """Attach A02 status/policy metadata columns to an extracted quality frame."""
+    observed = out.dq_observed_fraction
+    out["dq_status"] = np.select(
+        [observed.isna(), observed <= 0, observed < 1 - 1e-6],
+        ["unknown", "no_observation", "partial_observation"], default="observed",
+    )
+    out["dq_ntl_policy"] = "legacy_zero_fill"
+    out.attrs["quality_raster_schema"] = info
+    return out
+
+
 def cell_quality(tif_bytes, grid, *, trusted_producer: bool = False,
                  timings: dict | None = None):
     """Area-weighted quality flags in grid order; absent evidence stays unknown.
@@ -133,13 +140,7 @@ def cell_quality(tif_bytes, grid, *, trusted_producer: bool = False,
         # Unsupported/untrusted rasters MUST remain unknown, not zero-filled.
         out = pd.DataFrame(np.nan, index=range(len(grid)), columns=QUALITY_BANDS)
     started = perf_counter()
-    observed = out.dq_observed_fraction
-    out["dq_status"] = np.select(
-        [observed.isna(), observed <= 0, observed < 1 - 1e-6],
-        ["unknown", "no_observation", "partial_observation"], default="observed",
-    )
-    out["dq_ntl_policy"] = "legacy_zero_fill"
-    out.attrs["quality_raster_schema"] = info
+    out = finalize_quality_frame(out, info)
     if timings is not None:
         timings['quality_status_s'] = round(perf_counter() - started, 4)
     return out

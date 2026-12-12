@@ -5,9 +5,9 @@ import json
 import math
 import os
 import re
-import tempfile
 import unicodedata
 from datetime import datetime, timezone
+from time import perf_counter
 
 import altair as alt
 import branca.colormap as cm
@@ -15,8 +15,10 @@ import ee
 import folium
 import geopandas as gpd
 import numpy as np
-from ntl.zonal import read_valid_band
-from ntl.semantics import annual_image_with_quality, cell_quality
+from ntl.zonal import read_valid_band, zonal_mean_multiband, zonal_stat
+from ntl.semantics import (
+    QUALITY_BANDS, annual_image_with_quality, cell_quality, finalize_quality_frame, quality_raster_schema,
+)
 from ntl.scientific_validity import utm_applicability_screen
 from ntl.ee_extra import download_tiled_geotiff, tile_bboxes
 from ntl.performance import PerformanceRecorder, measured_call, render_performance_panel
@@ -1223,8 +1225,12 @@ try:
     from ntl import ui_theme as _ui_theme  # noqa: E402
     if not (hasattr(_ui_theme, "_field_html") and hasattr(_ui_theme, "deck_label")):
         raise ImportError("ui_theme.py outdated")
-    from ntl.ui_theme import inject_theme, enable_fx, hero, empty_state, place_banner, sidebar_brand, deck_label  # noqa: E402
+    from ntl.ui_theme import (  # noqa: E402
+        compute_bounds_zoom, deck_label, empty_state, enable_fx, hero, inject_theme, place_banner, sidebar_brand,
+    )
 except Exception:  # noqa: BLE001
+    def compute_bounds_zoom(*_args, **_kwargs): return 10
+
     def inject_theme(): pass
 
     def enable_fx(): pass
@@ -1263,12 +1269,19 @@ def fit_bounds_on_load(m, bounds):
                     c.addEventListener(ev, function () { user = true; }, {passive: true});
                 });
                 function fit() {
-                    if (user || c.clientWidth < 50 || c.clientHeight < 50) { return; }
+                    if (user || !c || c.clientWidth < 100 || c.clientHeight < 100) { return; }
                     map.invalidateSize({animate: false});
+                    var z = map.getBoundsZoom(B, false);
+                    if (!Number.isFinite(z) || z < 2) { return; }
                     map.fitBounds(B, {animate: false});
                 }
                 fit();
                 if (window.ResizeObserver) { new ResizeObserver(fit).observe(c); }
+                if (window.IntersectionObserver) {
+                    new IntersectionObserver(function (es) {
+                        if (es.some(function (e) { return e.isIntersecting; })) { fit(); }
+                    }, {threshold: 0.05}).observe(c);
+                }
                 window.addEventListener('load', fit);
                 window.addEventListener('resize', fit);
                 [150, 500, 1200, 2500].forEach(function (t) { setTimeout(fit, t); });
@@ -1325,6 +1338,29 @@ def union_geoms(gdf):
     return geoms.union_all() if hasattr(geoms, "union_all") else geoms.unary_union
 
 
+def _keep_polygonal_geoms(geoms):
+    """Extract only polygonal parts, matching gpd.clip(..., keep_geom_type=True)."""
+    out = np.empty(len(geoms), dtype=object)
+    for idx, geom in enumerate(geoms):
+        if geom is None or geom.is_empty:
+            out[idx] = None
+            continue
+        gtype = geom.geom_type
+        if gtype in ("Polygon", "MultiPolygon"):
+            out[idx] = geom
+        elif gtype == "GeometryCollection":
+            polys = [p for p in geom.geoms if p.geom_type in ("Polygon", "MultiPolygon") and not p.is_empty]
+            if not polys:
+                out[idx] = None
+            elif len(polys) == 1:
+                out[idx] = polys[0]
+            else:
+                out[idx] = shapely.unary_union(polys)
+        else:
+            out[idx] = None
+    return out
+
+
 def build_grid(boundary_utm: gpd.GeoDataFrame, size: int):
     """Build a globally aligned grid and pad the boundary by one cell."""
     minx, miny, maxx, maxy = boundary_utm.total_bounds
@@ -1337,15 +1373,32 @@ def build_grid(boundary_utm: gpd.GeoDataFrame, size: int):
     xx, yy = np.meshgrid(xs, ys)
     xx, yy = xx.ravel(), yy.ravel()
     cells = shapely.box(xx, yy, xx + size, yy + size)
-    raw = gpd.GeoDataFrame(geometry=cells, crs=boundary_utm.crs)
-    clipped = gpd.clip(raw, boundary_utm, keep_geom_type=True).reset_index(drop=True)
-    clipped = clipped[~clipped.geometry.is_empty & clipped.geometry.notna()].reset_index(drop=True)
-    clipped["area_km2"] = clipped.geometry.area / 1e6
-    clipped = clipped[clipped["area_km2"] > 0].reset_index(drop=True)
-    clipped.insert(0, "grid_id", np.arange(len(clipped), dtype=np.int64))
-    if len(clipped) > MAX_CELLS:
-        raise ValueError(L["err_cells"].format(n=len(clipped), m=MAX_CELLS))
-    return clipped
+    bgeom = union_geoms(boundary_utm)
+    shapely.prepare(bgeom)
+    hit = shapely.intersects(bgeom, cells)
+    cells = cells[hit]
+    if len(cells) == 0:
+        return gpd.GeoDataFrame({"grid_id": np.empty(0, dtype=np.int64), "area_km2": np.empty(0, dtype=float)},
+                                geometry=[], crs=boundary_utm.crs)
+    inside = shapely.contains_properly(bgeom, cells)
+    geoms = np.empty(len(cells), dtype=object)
+    geoms[inside] = cells[inside]
+    if not inside.all():
+        border_raw = shapely.intersection(cells[~inside], bgeom)
+        geoms[~inside] = _keep_polygonal_geoms(border_raw)
+    valid = np.array([g is not None and not g.is_empty for g in geoms], dtype=bool)
+    geoms = geoms[valid]
+    areas = shapely.area(geoms) / 1e6
+    pos = areas > 0
+    geoms = geoms[pos]
+    areas = areas[pos]
+    if len(geoms) > MAX_CELLS:
+        raise ValueError(L["err_cells"].format(n=len(geoms), m=MAX_CELLS))
+    return gpd.GeoDataFrame(
+        {"grid_id": np.arange(len(geoms), dtype=np.int64), "area_km2": areas},
+        geometry=geoms,
+        crs=boundary_utm.crs,
+    )
 
 
 # Estimate grid size before clipping so an oversized request cannot exhaust the server.
@@ -1845,12 +1898,10 @@ with _cR:
 
 
 def run_pipeline():
-    from exactextract import exact_extract  # lazy import
     monitor = PerformanceRecorder()
     st.session_state["_last_perf_monitor"] = monitor
 
     stage = "Station 1"
-    tmp_path = None
     with st.status(L["st1"].format(s=cell_size), expanded=True) as status:
         try:
 
@@ -1865,6 +1916,7 @@ def run_pipeline():
             if boundary.empty:
                 raise ValueError("Boundary has no polygon geometry.")
             boundary_wgs = gpd.GeoDataFrame(geometry=[union_geoms(boundary.to_crs(4326))], crs=4326)
+            del boundary
 
             bx0, by0, bx1, by1 = boundary_wgs.total_bounds
             utm_scope = utm_applicability_screen((bx0, by0, bx1, by1))
@@ -1885,6 +1937,7 @@ def run_pipeline():
             boundary_utm = boundary_wgs.to_crs(epsg=epsg)
 
             grid = measured_call(monitor, "grid.build", build_grid, boundary_utm, cell_size)
+            del boundary_utm
             st.write(L["ok1"].format(n=len(grid), s=cell_size, e=epsg))
 
 
@@ -1902,54 +1955,72 @@ def run_pipeline():
             stage = "Station 3"
             status.update(label=L["st3"])
 
-            import rasterio
             from rasterio.io import MemoryFile
 
-
-            with MemoryFile(tif_bytes) as mf:
-                with mf.open() as src:
-                    orig_dtype = src.dtypes[0]
-                    arr = read_valid_band(src, clip_negative=False)
-                    crs, transform = src.crs, src.transform
-                    h, w = src.height, src.width
+            with MemoryFile(tif_bytes) as mf, mf.open() as src:
+                orig_dtype = src.dtypes[0]
+                arr = read_valid_band(src, clip_negative=False)
             raster_q = raster_report(arr)  # report missing pixels before clipping valid negatives
-            # Missing raster pixels remain excluded during extraction.
-            arr = np.clip(arr, 0.0, None)
-
-            with tempfile.NamedTemporaryFile(suffix=".tif", delete=False) as tf:
-                tmp_path = tf.name
-            with rasterio.open(
-                tmp_path, "w", driver="GTiff", height=h, width=w, count=1,
-                dtype="float32", crs=crs, transform=transform, nodata=np.nan,
-            ) as dst:
-                dst.write(arr, 1)
+            del arr
             st.write(f"Raster dtype gốc: {orig_dtype} → float32")
 
-            stats = measured_call(monitor, "ntl.zonal_mean", exact_extract,
-                tmp_path,
-                grid_wgs[["grid_id", "geometry"]],
-                ["mean"],
-                include_cols=["grid_id"],
-                output="pandas",
-            )
+            a02_started = perf_counter()
+            schema_info = quality_raster_schema(tif_bytes, trusted_producer=True)
+            schema_s = round(perf_counter() - a02_started, 4)
 
-            mean_col = next(c for c in stats.columns if "mean" in str(c).lower())
-            stats = stats[["grid_id", mean_col]].rename(columns={mean_col: "ntl_mean"})
-            stats["grid_id"] = pd.to_numeric(stats["grid_id"], errors="coerce").astype("int64")
-            stats["dq_stat_missing"] = ~np.isfinite(pd.to_numeric(stats["ntl_mean"], errors="coerce"))
-            n_stat_nan = int(stats["dq_stat_missing"].sum())
-            stats["ntl_mean"] = pd.to_numeric(stats["ntl_mean"], errors="coerce").fillna(0.0).clip(lower=0.0)
+            if schema_info["supported"]:
+                a02_timings = {
+                    "schema_validation_s": schema_s,
+                    "schema_status": schema_info["status"],
+                    "grid_cells": len(grid),
+                }
+                extracted = measured_call(
+                    monitor,
+                    "ntl.zonal_mean",
+                    zonal_mean_multiband,
+                    tif_bytes,
+                    grid_wgs,
+                    bands=(1, 2, 3, 4, 5, 6),
+                    names=("ntl_mean",) + QUALITY_BANDS,
+                    clip_bands=(1,),
+                    timings=a02_timings,
+                )
+                ntl_raw = pd.to_numeric(extracted["ntl_mean"], errors="coerce")
+                dq_missing = ~np.isfinite(ntl_raw)
+                n_stat_nan = int(dq_missing.sum())
+                n_merge_miss = 0
+                grid["dq_stat_missing"] = dq_missing.to_numpy(dtype=bool)
+                grid["ntl_mean"] = ntl_raw.fillna(0.0).clip(lower=0.0).to_numpy(dtype=float)
+                cell_q = cell_report(len(grid), n_stat_nan, n_merge_miss, grid["ntl_mean"].to_numpy())
+                q_only = extracted[list(QUALITY_BANDS)].copy()
+                q_started = perf_counter()
+                quality = measured_call(
+                    monitor, "a02.cell_quality", finalize_quality_frame, q_only, schema_info,
+                )
+                a02_timings["quality_status_s"] = round(perf_counter() - q_started, 4)
+                monitor.attach_details("a02.cell_quality", a02_timings)
+            else:
+                ntl_raw = measured_call(
+                    monitor, "ntl.zonal_mean", zonal_stat,
+                    tif_bytes, grid_wgs, stat="mean", clip_negative=True, fill_missing=None, band=1,
+                )
+                dq_missing = ~np.isfinite(ntl_raw)
+                n_stat_nan = int(dq_missing.sum())
+                n_merge_miss = 0
+                grid["dq_stat_missing"] = dq_missing.to_numpy(dtype=bool)
+                grid["ntl_mean"] = ntl_raw.fillna(0.0).clip(lower=0.0).to_numpy(dtype=float)
+                cell_q = cell_report(len(grid), n_stat_nan, n_merge_miss, grid["ntl_mean"].to_numpy())
+                a02_timings = {
+                    "schema_validation_s": schema_s,
+                    "schema_status": schema_info["status"],
+                    "grid_cells": len(grid),
+                }
+                q_nan = pd.DataFrame(np.nan, index=range(len(grid)), columns=QUALITY_BANDS)
+                quality = measured_call(
+                    monitor, "a02.cell_quality", finalize_quality_frame, q_nan, schema_info,
+                )
+                monitor.attach_details("a02.cell_quality", a02_timings)
 
-            grid = grid.merge(stats, on="grid_id", how="left").reset_index(drop=True)
-            n_merge_miss = int(grid["ntl_mean"].isna().sum())
-            grid["dq_stat_missing"] = grid["dq_stat_missing"].fillna(True).astype(bool)
-            grid["ntl_mean"] = grid["ntl_mean"].fillna(0.0).astype(float)
-            cell_q = cell_report(len(grid), n_stat_nan, n_merge_miss, grid["ntl_mean"].to_numpy())
-            a02_timings = {}
-            quality = measured_call(monitor, "a02.cell_quality", cell_quality,
-                                    tif_bytes, grid_wgs, trusted_producer=True,
-                                    timings=a02_timings)
-            monitor.attach_details("a02.cell_quality", a02_timings)
             raster_q["quality_band_schema"] = quality.attrs["quality_raster_schema"]
             grid = pd.concat([grid.reset_index(drop=True), quality], axis=1)
 
@@ -1962,6 +2033,16 @@ def run_pipeline():
             except Exception:  # noqa: BLE001
                 moran = None
             st.write(L["ok3"])
+
+            cent_utm = grid.geometry.centroid
+            cent_wgs = gpd.GeoSeries(cent_utm, crs=grid.crs).to_crs(epsg=4326)
+            grid_wgs_geom = gpd.GeoSeries(grid_wgs.geometry.values, crs=4326)
+            try:
+                grid_wgs_disp = gpd.GeoSeries(
+                    shapely.set_precision(np.asarray(grid_wgs_geom.values), 1e-6), crs=4326,
+                )
+            except Exception:  # noqa: BLE001
+                grid_wgs_disp = grid_wgs_geom
 
             status.update(label=L["st4"], state="complete", expanded=False)
         except LookupError:
@@ -1979,17 +2060,17 @@ def run_pipeline():
             st.error(f"{L['err_stage'].format(s=stage)}: {e}")
             monitor.finish_pipeline(success=False)
             return None
-        finally:
-            if tmp_path and os.path.exists(tmp_path):
-                try:
-                    os.remove(tmp_path)
-                except OSError:
-                    pass
 
     monitor.finish_pipeline(success=True)
     return {
         "perf_monitor": monitor,
         "grid_utm": grid,
+        "grid_wgs_geom": grid_wgs_geom,
+        "grid_wgs_disp": grid_wgs_disp,
+        "cent_utm_x": cent_utm.x.to_numpy(),
+        "cent_utm_y": cent_utm.y.to_numpy(),
+        "lon_c": cent_wgs.x.to_numpy(),
+        "lat_c": cent_wgs.y.to_numpy(),
          "boundary_wgs": boundary_wgs,
          "epsg": epsg,
          "country_raw": sel_country,
@@ -2082,9 +2163,23 @@ else:
 
 vmax = vmax_dynamic if vmax_dynamic > 0.1 else 1.0
 
-cent_utm = grid_utm.geometry.centroid
-cent_wgs = gpd.GeoSeries(cent_utm, crs=grid_utm.crs).to_crs(epsg=4326)
-lon_c, lat_c = cent_wgs.x.to_numpy(), cent_wgs.y.to_numpy()
+if "cent_utm_x" in res and "cent_utm_y" in res and "lon_c" in res and "lat_c" in res:
+    cent_utm_x, cent_utm_y = res["cent_utm_x"], res["cent_utm_y"]
+    lon_c, lat_c = res["lon_c"], res["lat_c"]
+else:
+    cent_utm = grid_utm.geometry.centroid
+    cent_wgs = gpd.GeoSeries(cent_utm, crs=grid_utm.crs).to_crs(epsg=4326)
+    cent_utm_x, cent_utm_y = cent_utm.x.to_numpy(), cent_utm.y.to_numpy()
+    lon_c, lat_c = cent_wgs.x.to_numpy(), cent_wgs.y.to_numpy()
+
+if "grid_wgs_disp" in res:
+    grid_wgs_disp = res["grid_wgs_disp"]
+else:
+    _wgs_tmp = gpd.GeoSeries(grid_utm.to_crs(epsg=4326).geometry.values, crs=4326)
+    try:
+        grid_wgs_disp = gpd.GeoSeries(shapely.set_precision(np.asarray(_wgs_tmp.values), 1e-6), crs=4326)
+    except Exception:  # noqa: BLE001
+        grid_wgs_disp = _wgs_tmp
 
 st.divider()
 with st.container(border=True):
@@ -2093,7 +2188,7 @@ with st.container(border=True):
         ("Ô lưới" if LANG == "vi" else "Cell size", f"{size} m"),
         ("Hệ tọa độ" if LANG == "vi" else "CRS", f"EPSG:{epsg}"),
         ("Điểm ảnh mỗi ô" if LANG == "vi" else "Pixels per cell", f"{px_per_cell}"),
-    ], signature=(cent_utm.x.to_numpy(), cent_utm.y.to_numpy(), ntl),
+    ], signature=(cent_utm_x, cent_utm_y, ntl),
        coord=(float(np.mean(lat_c)), float(np.mean(lon_c))))
     c1, c2, c3, c4, c5, c6 = st.columns(6)
     c1.metric(L["m_cells"], f"{n:,}", help="Tổng số ô lưới sau khi cắt theo ranh giới." if LANG == "vi" else "Total grid cells after clipping.")
@@ -2171,50 +2266,46 @@ with tab_map:
         mask_on = cG.toggle(L["mask"], value=True, key="mask_on", help=H["mask"])
 
 
-    disp = gpd.GeoDataFrame(
+    v_disp = np.round(ntl, 3)
+    map_idx = np.flatnonzero(v_disp > 0) if hide0 else np.arange(n, dtype=np.int64)
+    if map_idx.size > RENDER_CAP:
+        st.warning(L["render_cap"].format(n=int(map_idx.size), c=RENDER_CAP))
+        part = np.argpartition(v_disp[map_idx], -RENDER_CAP)[-RENDER_CAP:]
+        map_idx = map_idx[part[np.argsort(v_disp[map_idx[part]])[::-1]]]
+
+    geo = gpd.GeoDataFrame(
         {
-            "g": grid_utm["grid_id"].to_numpy(dtype="int64"),
-            "a": np.round(area, 4),
-            "v": np.round(ntl, 3),
-            "o": np.round(sol_cell, 3),
-            "r": np.round(ratio, 2),
-            "k": rank.astype("int64"),
-            "p": np.round(pctile, 1),
-            "s": np.round(share, 4),
-            "z": np.round(zscore, 2),
-            "c": codes.astype("int64"),
-            "l": local_codes.astype("int64"),
-            "y": np.round(lat_c, 5),
-            "x": np.round(lon_c, 5),
+            "g": grid_utm["grid_id"].to_numpy(dtype="int32")[map_idx],
+            "a": np.round(area[map_idx], 4).astype("float32"),
+            "v": v_disp[map_idx].astype("float32"),
+            "o": np.round(sol_cell[map_idx], 3).astype("float32"),
+            "r": np.round(ratio[map_idx], 2).astype("float32"),
+            "k": rank[map_idx].astype("int32"),
+            "p": np.round(pctile[map_idx], 1).astype("float32"),
+            "s": np.round(share[map_idx], 4).astype("float32"),
+            "z": np.round(zscore[map_idx], 2).astype("float32"),
+            "c": codes[map_idx].astype("int32"),
+            "l": local_codes[map_idx].astype("int32"),
+            "y": np.round(lat_c[map_idx], 5).astype("float32"),
+            "x": np.round(lon_c[map_idx], 5).astype("float32"),
         },
-        geometry=grid_utm.to_crs(epsg=4326).geometry.values,
+        geometry=grid_wgs_disp.iloc[map_idx].values,
         crs=4326,
     )
 
-    geo = disp.copy()
-    if hide0:
-        geo = geo[geo["v"] > 0]
-    if len(geo) > RENDER_CAP:
-        st.warning(L["render_cap"].format(n=len(geo), c=RENDER_CAP))
-        geo = geo.nlargest(RENDER_CAP, "v")
-    try:
-        arr = shapely.set_precision(np.asarray(geo.geometry.values), 1e-6)
-        geo = geo.set_geometry(gpd.GeoSeries(arr, index=geo.index, crs=4326))
-    except Exception:  # noqa: BLE001
-        pass
-
     bw = res["boundary_wgs"]
     bminx, bminy, bmaxx, bmaxy = bw.total_bounds
+    init_center = [float((bminy + bmaxy) / 2), float((bminx + bmaxx) / 2)]
+    init_zoom = compute_bounds_zoom(bminx, bminy, bmaxx, bmaxy, width_px=900, height_px=680)
     m = folium.Map(
-        location=[(bminy + bmaxy) / 2, (bminx + bmaxx) / 2],
-        zoom_start=12, tiles=None, control_scale=True, prefer_canvas=True,
+        location=init_center,
+        zoom_start=init_zoom, min_zoom=2, tiles=None, control_scale=True, prefer_canvas=True,
     )
     folium.TileLayer(tiles=TILE_DARK, attr="Esri, HERE, Garmin", name=L["tile_dark"], show=True).add_to(m)
     folium.TileLayer(tiles=TILE_SAT, attr="Esri, Maxar, Earthstar Geographics", name=L["tile_sat"], show=False).add_to(m)
     folium.TileLayer(tiles=TILE_LIGHT, attr="Esri, HERE, Garmin", name=L["tile_light"], show=False).add_to(m)
     folium.TileLayer(tiles=TILE_STREET, attr="Esri, HERE, Garmin, OpenStreetMap contributors",
                      name=L["tile_street"], show=False).add_to(m)
-    m.fit_bounds([[bminy, bminx], [bmaxy, bmaxx]])
     m.get_root().header.add_child(folium.Element(MAP_CSS))
 
     colormap = make_colormap(scale_mode, vmax, L["caption"].format(y=yr))
@@ -2274,7 +2365,10 @@ with tab_map:
     fit_bounds_on_load(m, [[bminy, bminx], [bmaxy, bmaxx]])
 
     if hl_top and ntl.max() > 0:
-        top_geo = disp.nlargest(10, "v")[["geometry"]]
+        top_k_n = min(10, len(ntl))
+        top_pos = np.argpartition(ntl, -top_k_n)[-top_k_n:]
+        top_pos = top_pos[np.argsort(ntl[top_pos])[::-1]]
+        top_geo = gpd.GeoDataFrame(geometry=grid_wgs_disp.iloc[top_pos].values, crs=4326)
         folium.GeoJson(
             top_geo, name=L["layer_top"], interactive=False,
             style_function=lambda _: {"fill": False, "color": "#00e5ff", "weight": 2.6, "dashArray": "5 4"},
@@ -2319,9 +2413,15 @@ with tab_map:
     map_key = (f"ntl_map_{LANG}_{color_mode}_{scale_mode}_{opacity}_{hide0}_{hl_top}_{borders}_{mask_on}_"
                f"{res['ts']}")
     try:
-        st_folium(m, use_container_width=True, height=680, returned_objects=[], key=map_key)
+        st_folium(
+            m, use_container_width=True, height=680,
+            center=init_center, zoom=init_zoom, returned_objects=[], key=map_key,
+        )
     except TypeError:
-        st_folium(m, height=680, returned_objects=[], key=map_key)
+        try:
+            st_folium(m, height=680, center=init_center, zoom=init_zoom, returned_objects=[], key=map_key)
+        except TypeError:
+            st_folium(m, height=680, returned_objects=[], key=map_key)
 
 
 export_df = pd.DataFrame(
@@ -2335,8 +2435,8 @@ export_df = pd.DataFrame(
         "cell_size_m": size,
         "centroid_lon": np.round(lon_c, 6),
         "centroid_lat": np.round(lat_c, 6),
-        f"centroid_x_epsg{epsg}": np.round(cent_utm.x.to_numpy(), 1),
-        f"centroid_y_epsg{epsg}": np.round(cent_utm.y.to_numpy(), 1),
+        f"centroid_x_epsg{epsg}": np.round(cent_utm_x, 1),
+        f"centroid_y_epsg{epsg}": np.round(cent_utm_y, 1),
         "area_km2": np.round(area, 6),
         "is_border_cell": is_border.astype(int),
         "ntl_mean": np.round(ntl, 4),
@@ -2635,7 +2735,10 @@ with tab_data:
         )
     with d2:
         if st.toggle(L["prep_geo"], key="prep_geo", help="Dựng GeoJSON mất vài giây nên chỉ làm khi bạn bật." if LANG == "vi" else "Building GeoJSON takes a few seconds, so it only runs when enabled."):
-            geo_gdf = gpd.GeoDataFrame(export_df, geometry=gpd.GeoSeries(grid_utm.to_crs(epsg=4326).geometry.values, crs=4326))
+            _geom_wgs = res.get("grid_wgs_geom")
+            if _geom_wgs is None:
+                _geom_wgs = gpd.GeoSeries(grid_utm.to_crs(epsg=4326).geometry.values, crs=4326)
+            geo_gdf = gpd.GeoDataFrame(export_df, geometry=_geom_wgs.values, crs=4326)
             sx(
                 st.download_button,
                 label=L["download_geo"],
@@ -2677,42 +2780,34 @@ with tab_lisa:
     region_id = f"{_iso_id}_{_st_slug}_{_dt_slug}"
 
     def _fetch_other_year_ntl(target_year: int) -> pd.DataFrame:
-
-        from exactextract import exact_extract
-        import rasterio
-        from rasterio.io import MemoryFile
-
-        grid_wgs = grid_utm.to_crs(epsg=4326)
+        _wgs_geom = res.get("grid_wgs_geom")
+        if _wgs_geom is not None:
+            grid_wgs = gpd.GeoDataFrame(
+                {"grid_id": grid_utm["grid_id"].to_numpy()}, geometry=_wgs_geom.values, crs=4326,
+            )
+        else:
+            grid_wgs = grid_utm.to_crs(epsg=4326)
         gx0, gy0, gx1, gy1 = grid_wgs.total_bounds
         pad = 0.005
         bbox = (round(gx0 - pad, 5), round(gy0 - pad, 5), round(gx1 + pad, 5), round(gy1 + pad, 5))
         tif_bytes = fetch_ntl_raster(bbox, year_id=int(target_year))
-        tmp_p = None
-        try:
-            with MemoryFile(tif_bytes) as mf:
-                with mf.open() as src:
-                    arr = read_valid_band(src)
-                    crs, transform, h, w = src.crs, src.transform, src.height, src.width
-            with tempfile.NamedTemporaryFile(suffix=".tif", delete=False) as tf:
-                tmp_p = tf.name
-            with rasterio.open(tmp_p, "w", driver="GTiff", height=h, width=w, count=1, dtype="float32", crs=crs, transform=transform, nodata=np.nan) as dst:
-                dst.write(arr, 1)
-            st_df = exact_extract(tmp_p, grid_wgs[["grid_id", "geometry"]], ["mean"], include_cols=["grid_id"], output="pandas")
-            mcol = next(c for c in st_df.columns if "mean" in str(c).lower())
-            st_df["grid_id"] = pd.to_numeric(st_df["grid_id"], errors="coerce").astype("int64")
-            st_df["dq_stat_missing"] = ~np.isfinite(pd.to_numeric(st_df[mcol], errors="coerce"))
-            st_df[mcol] = pd.to_numeric(st_df[mcol], errors="coerce").fillna(0.0).clip(lower=0.0)
-            merged = grid_utm[["grid_id"]].merge(st_df[["grid_id", mcol, "dq_stat_missing"]], on="grid_id", how="left")
-            quality = cell_quality(tif_bytes, grid_wgs, trusted_producer=True)
-            quality["dq_stat_missing"] = merged["dq_stat_missing"].fillna(True).astype(bool).to_numpy()
-            quality["ntl_mean"] = merged[mcol].fillna(0.0).to_numpy(dtype=float)
-            return quality
-        finally:
-            if tmp_p and os.path.exists(tmp_p):
-                try:
-                    os.remove(tmp_p)
-                except OSError:
-                    pass
+        info = quality_raster_schema(tif_bytes, trusted_producer=True)
+        if info["supported"]:
+            extracted = zonal_mean_multiband(
+                tif_bytes,
+                grid_wgs,
+                bands=(1, 2, 3, 4, 5, 6),
+                names=("ntl_mean",) + QUALITY_BANDS,
+                clip_bands=(1,),
+            )
+            ntl_raw = pd.to_numeric(extracted["ntl_mean"], errors="coerce")
+            quality = finalize_quality_frame(extracted[list(QUALITY_BANDS)].copy(), info)
+        else:
+            ntl_raw = zonal_stat(tif_bytes, grid_wgs, stat="mean", clip_negative=True, fill_missing=None, band=1)
+            quality = finalize_quality_frame(pd.DataFrame(np.nan, index=range(len(grid_wgs)), columns=QUALITY_BANDS), info)
+        quality["dq_stat_missing"] = ~np.isfinite(ntl_raw)
+        quality["ntl_mean"] = ntl_raw.fillna(0.0).clip(lower=0.0).to_numpy(dtype=float)
+        return quality
 
     try:
         render_lisa_tab(
