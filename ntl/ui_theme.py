@@ -733,13 +733,19 @@ div[data-testid="stHorizontalBlock"]:has(.ntl-brand) [data-testid="stRadio"] [da
 .st-key-main_nav_tabs [data-testid="stRadio"] label[data-baseweb="radio"]:has(input:checked) p{
   color:var(--ntl-ink)!important;font-weight:600!important;
 }
-/* Harmonized observatory alerts — replace harsh blue/yellow Streamlit blocks with subtle left-accent dark panels */
-[data-testid="stAlert"],[data-testid="stAlertContainer"]>div,div[data-baseweb="notification"]{
+/* Harmonized observatory alerts — single clean dark panel with 3px left accent (no double-nested box) */
+[data-testid="stAlert"]{
+  background:transparent!important;border:0!important;padding:0!important;box-shadow:none!important;
+}
+[data-testid="stAlertContainer"]{
   background:rgba(11,15,24,.88)!important;
   border:1px solid rgba(235,238,245,.10)!important;
   border-left:3px solid rgba(167,219,255,.55)!important;
   border-radius:5px!important;
   color:#D6DCE6!important;
+}
+[data-testid="stAlertContainer"]>div,[data-testid="stAlert"] div[role="alert"]{
+  background:transparent!important;border:0!important;box-shadow:none!important;
 }
 [data-testid="stAlert"] p,[data-testid="stAlert"] li,[data-testid="stAlert"] span,
 [data-testid="stAlertContainer"] p,[data-testid="stAlertContainer"] li{
@@ -748,18 +754,15 @@ div[data-testid="stHorizontalBlock"]:has(.ntl-brand) [data-testid="stRadio"] [da
 [data-testid="stAlert"] strong,[data-testid="stAlertContainer"] strong{
   color:#F2ECE1!important;font-weight:600!important;
 }
-[data-testid="stAlert"]:has([data-testid="stAlertContentWarning"]),
-[data-testid="stAlertContainer"]:has([data-testid="stAlertContentWarning"])>div{
+[data-testid="stAlertContainer"]:has([data-testid="stAlertContentWarning"]){
   border-left-color:var(--ntl-sodium)!important;
   background:rgba(20,16,10,.88)!important;
 }
-[data-testid="stAlert"]:has([data-testid="stAlertContentError"]),
-[data-testid="stAlertContainer"]:has([data-testid="stAlertContentError"])>div{
+[data-testid="stAlertContainer"]:has([data-testid="stAlertContentError"]){
   border-left-color:#E86F6F!important;
   background:rgba(22,10,12,.90)!important;
 }
-[data-testid="stAlert"]:has([data-testid="stAlertContentSuccess"]),
-[data-testid="stAlertContainer"]:has([data-testid="stAlertContentSuccess"])>div{
+[data-testid="stAlertContainer"]:has([data-testid="stAlertContentSuccess"]){
   border-left-color:#52C992!important;
   background:rgba(10,20,16,.88)!important;
 }
@@ -899,7 +902,7 @@ div[data-baseweb="tab-highlight"]{background:var(--ntl-sodium)!important;height:
 div[data-testid="stExpander"]{border-bottom:1px solid var(--ntl-line)!important}
 div[data-testid="stExpander"] [data-testid="stMarkdownContainer"] p,
 div[data-testid="stExpander"] [data-testid="stMarkdownContainer"] li{
-  max-width:68ch;line-height:1.7;color:var(--ntl-ink-soft);
+  max-width:none;line-height:1.65;color:var(--ntl-ink-soft);
 }
 div[data-testid="stDataFrame"]{background:var(--ntl-surface)!important;border:1px solid var(--ntl-line)!important;box-shadow:none!important}
 iframe[title="streamlit_folium.st_folium"]{

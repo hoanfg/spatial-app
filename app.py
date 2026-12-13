@@ -801,7 +801,7 @@ TEXT = {
         ],
         "quality_warn": "Lưới {s} m xấp xỉ 1-2 điểm ảnh VIIRS (~{px}/ô): các ô liền kề không độc lập về mặt thông tin. "
                         "Với hồi quy, nên dùng lưới ≥ 1000 m hoặc kiểm soát tự tương quan không gian.",
-        "download": "Tải CSV (hồi quy không gian)",
+        "download": "Tải CSV",
         "prep_geo": "Chuẩn bị tệp GeoJSON (cho QGIS/GeoPandas)",
         "download_geo": "Tải GeoJSON",
         "csv_note": "CSV gồm mã địa phương, tọa độ tâm ô (WGS84 & UTM), diện tích, NTL, SOL, hạng, phân vị, z-score, "
@@ -943,7 +943,7 @@ TEXT = {
         ],
         "quality_warn": "A {s} m grid is about 1-2 VIIRS pixels (~{px}/cell): neighbouring cells are not informationally independent. "
                         "For regressions prefer a grid ≥ 1000 m or control for spatial autocorrelation.",
-        "download": "Download CSV (spatial econometrics)",
+        "download": "Download CSV",
         "prep_geo": "Prepare GeoJSON file (for QGIS/GeoPandas)",
         "download_geo": "Download GeoJSON",
         "csv_note": "CSV has locality codes, cell centroids (WGS84 & UTM), area, NTL, SOL, rank, percentile, z-score, "
