@@ -2279,6 +2279,10 @@ tab_lisa = _tab_body
 tab_guide = _tab_body
 
 
+bw = res["boundary_wgs"]
+bminx, bminy, bmaxx, bmaxy = bw.total_bounds
+
+
 if _active_tab in ("map", "split"):
   with tab_map:
     with st.expander(("Tùy chỉnh hiển thị bản đồ" if LANG == "vi" else "Map display options"), expanded=True):
@@ -2329,8 +2333,6 @@ if _active_tab in ("map", "split"):
         crs=4326,
     )
 
-    bw = res["boundary_wgs"]
-    bminx, bminy, bmaxx, bmaxy = bw.total_bounds
     init_center = [float((bminy + bmaxy) / 2), float((bminx + bmaxx) / 2)]
     init_zoom = compute_bounds_zoom(bminx, bminy, bmaxx, bmaxy, width_px=900, height_px=680)
     m = folium.Map(
@@ -2823,7 +2825,7 @@ if _active_tab == "guide":
         _g_idx = st.radio(
             "Guide chapter",
             list(range(len(_guide_items))),
-            format_func=lambda idx: f"{idx + 1:02d} · {re.sub(r'^\\d+\\.\\s*', '', _guide_items[idx][0])}",
+            format_func=lambda idx: f"{idx + 1:02d} · {re.sub(r'^\d+\.\s*', '', _guide_items[idx][0])}",
             key=f"guide_chapter::{LANG}",
             label_visibility="collapsed",
         )
