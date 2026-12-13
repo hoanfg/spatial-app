@@ -680,6 +680,10 @@ div[data-testid="stTabPanel"],div[role="tabpanel"],div[data-baseweb="tab-panel"]
   border:1px solid rgba(235,238,245,.11)!important;border-radius:6px!important;
   padding:22px 26px 28px!important;margin-top:8px!important;
 }
+.st-key-main_tab_panel ul,.st-key-main_tab_panel ol{padding-left:1.35rem!important}
+[data-testid="stCheckbox"] label p,[data-testid="stToggle"] label p{
+  white-space:normal!important;overflow:visible!important;text-overflow:clip!important;line-height:1.3!important;
+}
 /* Stateful main tab bar & React Aria / BaseWeb radios (no radio circles, clean editorial underline tabs) */
 [data-testid="stRadio"] label[data-testid="stRadioOption"]>div>div:not([data-testid="stMarkdownContainer"]),
 [data-testid="stRadio"] label[data-baseweb="radio"]>div:first-of-type{
