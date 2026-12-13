@@ -2286,7 +2286,7 @@ bminx, bminy, bmaxx, bmaxy = bw.total_bounds
 if _active_tab in ("map", "split"):
   with tab_map:
     with st.expander(("Tùy chỉnh hiển thị bản đồ" if LANG == "vi" else "Map display options"), expanded=True):
-        cA, cB, cC = st.columns([3.6, 2.2, 1.4])
+        cA, cB, cC = st.columns([3.6, 2.4, 1.2])
         color_mode = cA.radio(
             L["color_mode"], ["ntl", "class", "local"], index=0, horizontal=True,
             format_func=lambda k: L["color_names"][k], key="color_mode", help=H["color_mode"],
