@@ -676,10 +676,28 @@ div[data-testid="stColumn"]>div[data-testid="stVerticalBlock"][height="100%"]{
   background:rgba(7,10,17,.80)!important;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
   border:1px solid rgba(235,238,245,.12)!important;border-radius:6px!important;
 }
-div[data-testid="stTabPanel"],div[role="tabpanel"],div[data-baseweb="tab-panel"]{
+div[data-testid="stTabPanel"],div[role="tabpanel"],div[data-baseweb="tab-panel"],.st-key-main_tab_panel{
   background:rgba(6,9,15,.84)!important;backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);
   border:1px solid rgba(235,238,245,.11)!important;border-radius:6px!important;
   padding:22px 26px 28px!important;margin-top:8px!important;
+}
+/* Stateful main tab bar styled as sleek editorial underline tabs */
+.st-key-main_nav_tabs{
+  position:sticky;top:3.3rem;z-index:22;
+  background:rgba(5,7,11,.88)!important;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+  border-bottom:1px solid var(--ntl-line)!important;border-radius:6px 6px 0 0;padding:2px 14px 0!important;
+}
+.st-key-main_nav_tabs [data-testid="stRadio"] [role="radiogroup"]{gap:26px!important;flex-wrap:wrap!important}
+.st-key-main_nav_tabs [data-testid="stRadio"] label[data-baseweb="radio"]{
+  border:0!important;border-bottom:2px solid transparent!important;border-radius:0!important;
+  background:transparent!important;padding:10px 2px!important;color:var(--ntl-ink-soft)!important;
+}
+.st-key-main_nav_tabs [data-testid="stRadio"] label[data-baseweb="radio"]:hover{color:var(--ntl-ink)!important}
+.st-key-main_nav_tabs [data-testid="stRadio"] label[data-baseweb="radio"]:has(input:checked){
+  border-bottom-color:var(--ntl-sodium)!important;background:transparent!important;color:var(--ntl-ink)!important;
+}
+.st-key-main_nav_tabs [data-testid="stRadio"] label[data-baseweb="radio"]:has(input:checked) p{
+  color:var(--ntl-ink)!important;font-weight:600!important;
 }
 [data-testid="stVegaLiteChart"]{
   background:#070A10!important;border:1px solid rgba(235,238,245,.10)!important;
