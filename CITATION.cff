@@ -1,0 +1,24 @@
+cff-version: 1.2.0
+title: "NTL Spatial Econometrics: An End-to-End VIIRS Nighttime Lights and LISA Cluster Engine"
+message: "If you use this software or its exported datasets in your research, please cite it using the metadata below."
+type: software
+authors:
+  - name: "hoanfg"
+repository-code: "https://github.com/hoanfg/spatial-app"
+url: "https://spatial-app.streamlit.app/"
+abstract: >-
+  An open spatial econometrics engine for measuring sub-national urban and economic
+  activity from NOAA VIIRS DNB nighttime radiance, exact conditional-permutation
+  Local Moran's I (LISA) with Benjamini-Hochberg FDR control, space-time Markov
+  dynamics, and GHSL external validation across Europe, OECD countries, Vietnam,
+  and China using GADM v4.1 administrative boundaries.
+keywords:
+  - spatial econometrics
+  - nighttime lights
+  - VIIRS
+  - Local Moran's I
+  - LISA
+  - remote sensing
+  - geospatial data science
+  - Google Earth Engine
+license: MIT
