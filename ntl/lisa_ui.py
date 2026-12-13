@@ -24,7 +24,7 @@ from .lisa_diagnostics import (
     HEAVY_WORK_LIMIT, SEED_LIST, auto_diagnostics, estimate_seconds, heavy_work_units,
     method_sensitivity, perm_power, seed_stability, tail_sensitivity,
 )
-from .ui_theme import compute_bounds_zoom
+from .ui_theme import compute_bounds_zoom, figure_plate, style_night_chart
 
 COLORS = {
     "High-High": "#d7191c", "Low-Low": "#2c7bb6", "High-Low": "#fdae61", "Low-High": "#abd9e9",
@@ -1017,6 +1017,11 @@ def render_lisa_tab(res, grid_utm, export_df, *, lang="vi", region_id="region", 
         "cx": center_lon, "cy": center_lat, "bounds": fit_b,
     }).add_to(m)
     m.get_root().html.add_child(folium.Element(_legend(lang)))
+    figure_plate(
+        "PLATE II",
+        "Phân cụm không gian Local Moran's I (LISA)" if lang != "en" else "Local Moran's I Spatial Clusters (LISA)",
+        f"Queen · {perms} perms · {'BH-FDR' if fdr else 'Uncorrected'} α={alpha:g}",
+    )
     import streamlit.components.v1 as components
     components.html(m.get_root().render(), height=640)
     with st.expander(L["guide_t"], expanded=False):
@@ -1064,11 +1069,11 @@ def render_lisa_tab(res, grid_utm, export_df, *, lang="vi", region_id="region", 
                         alt.Tooltip('lisa_lag_z:Q', title='Lag Z-score')
                     ]
                 )
-                hline = alt.Chart(pd.DataFrame({'y': [0]})).mark_rule(color='gray', strokeDash=[3, 3], opacity=0.5).encode(y='y:Q')
-                vline = alt.Chart(pd.DataFrame({'x': [0]})).mark_rule(color='gray', strokeDash=[3, 3], opacity=0.5).encode(x='x:Q')
-                trend = scatter.transform_regression('ntl_z_lit', 'lisa_lag_z').mark_line(color='#00e5ff', size=2)
+                hline = alt.Chart(pd.DataFrame({'y': [0]})).mark_rule(color='#626c7e', strokeDash=[3, 3], opacity=0.65).encode(y='y:Q')
+                vline = alt.Chart(pd.DataFrame({'x': [0]})).mark_rule(color='#626c7e', strokeDash=[3, 3], opacity=0.65).encode(x='x:Q')
+                trend = scatter.transform_regression('ntl_z_lit', 'lisa_lag_z').mark_line(color='#f2b450', size=2)
 
-                chart = (scatter + hline + vline + trend).interactive().properties(height=320)
+                chart = style_night_chart((scatter + hline + vline + trend).interactive().properties(height=320))
                 st.altair_chart(chart, use_container_width=True)
             else:
                 st.info(L["no_scat"])
@@ -1161,7 +1166,7 @@ def render_lisa_tab(res, grid_utm, export_df, *, lang="vi", region_id="region", 
                     .agg(mean_ln_ntl=("ln_ntl", "mean"), cells=("ln_ntl", "size"))
                     .query("cells >= 2 and bin_d >= -10 and bin_d <= 15")
                 )
-                pts_chart = alt.Chart(binned_rdd).mark_line(point=True, color="#ffb703", strokeWidth=2.2).encode(
+                pts_chart = alt.Chart(binned_rdd).mark_line(point=alt.OverlayMarkDef(color="#f2b450", size=44), color="#f2b450", strokeWidth=2.2).encode(
                     x=alt.X("bin_d:Q", title=("Khoảng cách có dấu tới tâm ô đối lập (km) [<0: HH | >0: ngoài HH]"
                                               if is_vi else "Signed distance to nearest opposite-group cell center (km) [<0: HH | >0: non-HH]")),
                     y=alt.Y("mean_ln_ntl:Q", title="Mean ln(1 + NTL)"),
@@ -1172,9 +1177,9 @@ def render_lisa_tab(res, grid_utm, export_df, *, lang="vi", region_id="region", 
                     ],
                 )
                 zero_rule = alt.Chart(pd.DataFrame({"x": [0.0]})).mark_rule(
-                    color="#d7191c", strokeDash=[5, 4], strokeWidth=2
+                    color="#a7dbff", strokeDash=[5, 4], strokeWidth=1.8
                 ).encode(x="x:Q")
-                st.altair_chart((pts_chart + zero_rule).interactive().properties(height=265), use_container_width=True)
+                st.altair_chart(style_night_chart((pts_chart + zero_rule).interactive().properties(height=265)), use_container_width=True)
             else:
                 st.info("Chưa đủ quan sát để vẽ hồ sơ NTL theo khoảng cách." if is_vi else "Not enough observations for the NTL distance profile.")
 
