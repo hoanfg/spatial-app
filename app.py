@@ -2218,12 +2218,38 @@ split_view = st.toggle(
           "Shows the map and the data next to each other in one tab; the map stays pinned while you scroll the data. "),
 )
 if split_view:
-    tab_split, tab_lisa, tab_guide = st.tabs([
-        "⫼ " + L["tab_map"] + " | " + L["tab_data"],
-        "LISA · Panel",
-        L["tab_guide"],
-    ])
-    with tab_split:
+    _tab_ids = ["split", "lisa", "guide"]
+    _tab_labels = {
+        "split": "⫼ " + L["tab_map"] + " | " + L["tab_data"],
+        "lisa": "LISA · Panel",
+        "guide": L["tab_guide"],
+    }
+    if st.session_state.get("active_main_tab") not in _tab_ids:
+        st.session_state["active_main_tab"] = "split"
+else:
+    _tab_ids = ["map", "data", "lisa", "guide"]
+    _tab_labels = {
+        "map": L["tab_map"],
+        "data": L["tab_data"],
+        "lisa": "LISA · Panel",
+        "guide": L["tab_guide"],
+    }
+    if st.session_state.get("active_main_tab") not in _tab_ids:
+        st.session_state["active_main_tab"] = "map"
+
+with st.container(key="main_nav_tabs"):
+    _active_tab = st.radio(
+        "Main sections",
+        _tab_ids,
+        format_func=lambda k: _tab_labels[k],
+        key="active_main_tab",
+        horizontal=True,
+        label_visibility="collapsed",
+    )
+
+_tab_body = st.container(key="main_tab_panel")
+if split_view and _active_tab == "split":
+    with _tab_body:
         _col_map, _col_data = st.columns(2, gap="medium")
     tab_map = _col_map
     tab_data = _col_data
@@ -2247,15 +2273,14 @@ if split_view:
         unsafe_allow_html=True,
     )
 else:
-    tab_map, tab_data, tab_lisa, tab_guide = st.tabs([
-        L["tab_map"],
-        L["tab_data"],
-        "LISA · Panel",
-        L["tab_guide"],
-    ])
+    tab_map = _tab_body
+    tab_data = _tab_body
+tab_lisa = _tab_body
+tab_guide = _tab_body
 
 
-with tab_map:
+if _active_tab in ("map", "split"):
+  with tab_map:
     with st.expander(("Tùy chỉnh hiển thị bản đồ" if LANG == "vi" else "Map display options"), expanded=True):
         cA, cB, cC = st.columns([2.4, 2.4, 2])
         color_mode = cA.radio(
@@ -2423,17 +2448,17 @@ with tab_map:
 
     map_key = (f"ntl_map_{LANG}_{color_mode}_{scale_mode}_{opacity}_{hide0}_{hl_top}_{borders}_{mask_on}_"
                f"{res['ts']}")
+    figure_plate(
+        "PLATE I",
+        "Bức xạ ánh sáng ban đêm VIIRS" if LANG == "vi" else "VIIRS Nighttime Radiance",
+        f"{yr} · {size:,} m UTM · EPSG:{epsg}",
+    )
     try:
         st_folium(
             m, use_container_width=True, height=680,
             center=init_center, zoom=init_zoom, returned_objects=[], key=map_key,
         )
     except TypeError:
-        figure_plate(
-            "PLATE I",
-            "Bức xạ ánh sáng ban đêm VIIRS" if LANG == "vi" else "VIIRS Nighttime Radiance",
-            f"{yr} · {size:,} m UTM · EPSG:{epsg}",
-        )
         try:
             st_folium(m, height=680, center=init_center, zoom=init_zoom, returned_objects=[], key=map_key)
         except TypeError:
@@ -2480,7 +2505,8 @@ cv = std_ntl / ntl.mean() if ntl.mean() > 0 else 0.0
 skew = float(ser.skew()) if n > 2 and std_ntl > 0 else 0.0
 moran = res.get("moran")
 
-with tab_data:
+if _active_tab in ("data", "split"):
+  with tab_data:
     st.caption(L["csv_note"])
     if size < 1000:
         st.warning(L["quality_warn"].format(s=size, px=px_per_cell))
@@ -2785,7 +2811,8 @@ with tab_data:
             )
 
 
-with tab_guide:
+if _active_tab == "guide":
+  with tab_guide:
     _guide_items = GUIDE[LANG]
     _g_toc, _g_body = st.columns([2.5, 7.5], gap="large")
     with _g_toc:
@@ -2823,13 +2850,14 @@ with tab_guide:
             st.caption(L["g_code_title"])
             st.code(CODE_SNIPPET, language="python")
         else:
-            st.markdown(f'<div class="ntl-monograph-body">{fill(_g_content, y=yr, s=size)}</div>', unsafe_allow_html=True)
+            st.markdown(fill(_g_content, y=yr, s=size))
         if "MAUP" in _g_title and size < 1000:
             st.warning(L["quality_warn"].format(s=size, px=px_per_cell))
 
 
 # 11. TAB LISA (DATA BRIDGE CHO PANEL REGRESSION)
-with tab_lisa:
+if _active_tab == "lisa":
+  with tab_lisa:
     from ntl.lisa_ui import render_lisa_tab
 
     _iso_id = res["iso3"] or slugify(str(res["country_raw"]).split("/")[-1]).upper()
