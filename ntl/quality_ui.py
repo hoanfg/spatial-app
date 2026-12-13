@@ -294,7 +294,9 @@ def render_quality_panel(*, res, grid_utm, lang, ee, dataset, scale_m):
                           help=("Xác suất một ô thuộc 25% mật độ cao nhất có NTL cao hơn một ô khác; 0,5 là ngẫu nhiên." if vi
                                 else "Probability that a top-quartile cell has higher NTL than another cell; 0.5 is random."))
                 lvl = a["level"]
-                msg = (f"Mức đồng thuận **{lvl}** (ρ = {a['rho']:.2f}). " if vi else f"Agreement level **{lvl}** (ρ = {a['rho']:.2f}). ")
+                _lvl_en = {"mạnh": "strong", "vừa": "moderate", "yếu": "weak", "n/a": "n/a"}
+                lvl_disp = lvl if vi else _lvl_en.get(lvl, lvl)
+                msg = (f"Mức đồng thuận **{lvl_disp}** (ρ = {a['rho']:.2f}). " if vi else f"Agreement level **{lvl_disp}** (ρ = {a['rho']:.2f}). ")
                 msg += (f"Epoch GHSL dùng: {v['epoch']} (NTL năm {year})." if vi else f"GHSL epoch used: {v['epoch']} (NTL year {year}).")
                 if int(v["epoch"]) != int(year):
                     st.warning(
