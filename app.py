@@ -2618,7 +2618,7 @@ with tab_data:
             )
             .properties(height=280)
         )
-    sx(st.altair_chart, style_night_chart(chart))
+    sx(st.altair_chart, style_night_chart(chart), theme=None)
     st.caption("Cột cam: tỷ lệ số ô; cột xanh: tỷ lệ tổng ánh sáng. Khi cột xanh cao hơn cột cam ở khoảng NTL cao, ánh sáng tập trung vào ít ô."
                if _vi else "Orange: share of cells; blue: share of total light. Where blue exceeds orange at high NTL, light is concentrated in few cells.")
 
@@ -2651,7 +2651,7 @@ with tab_data:
                 )
                 + alt.Chart(_diag).mark_line(color="#626c7e", strokeDash=[5, 4]).encode(x="cum_cells:Q", y="cum_sol:Q")
             ).properties(height=300)
-            sx(st.altair_chart, style_night_chart(_ch))
+            sx(st.altair_chart, style_night_chart(_ch), theme=None)
             st.caption((f"Gini = {_g:.3f}. Đường đứt là bình đẳng tuyệt đối; đường cong càng lõm sâu thì ánh sáng càng tập trung. "
                         f"10% ô sáng nhất giữ {top10_share:.1f}% tổng ánh sáng."
                         if _vi else f"Gini = {_g:.3f}. The dashed line is perfect equality; the deeper the curve, the more concentrated the light. "
@@ -2672,7 +2672,7 @@ with tab_data:
                     _ch = (_base + _ln).properties(height=300)
                 else:
                     _ch = _base.properties(height=300)
-                sx(st.altair_chart, style_night_chart(_ch))
+                sx(st.altair_chart, style_night_chart(_ch), theme=None)
                 if _info is not None:
                     st.caption((f"Đường xanh là đuôi Pareto của {_info['k']} ô sáng nhất: α = {_info['alpha']:.2f}. "
                                 "Điểm cam nằm sát đường xanh nghĩa là đuôi giống luật lũy thừa; đuôi cong xuống thì α kém tin cậy "
@@ -2707,7 +2707,7 @@ with tab_data:
                     tooltip=[alt.Tooltip("dist_km:Q", format=".1f", title="km"), alt.Tooltip("mean_ntl:Q", format=".2f", title="NTL"),
                              alt.Tooltip("cells:Q", title="cells")],
                 ).properties(height=300)
-                sx(st.altair_chart, style_night_chart(_ch))
+                sx(st.altair_chart, style_night_chart(_ch), theme=None)
                 st.caption((f"Vòng rộng {_w:g} km quanh ô sáng nhất. Đường giảm đều là mẫu đơn tâm; nhiều đỉnh phụ gợi ý nhiều cực "
                             "(xem Thống trị cụm đầu ở tab LISA)."
                             if _vi else f"Rings of {_w:g} km around the brightest cell. A steady decline suggests a monocentric pattern; "

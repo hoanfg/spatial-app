@@ -1074,7 +1074,7 @@ def render_lisa_tab(res, grid_utm, export_df, *, lang="vi", region_id="region", 
                 trend = scatter.transform_regression('ntl_z_lit', 'lisa_lag_z').mark_line(color='#f2b450', size=2)
 
                 chart = style_night_chart((scatter + hline + vline + trend).interactive().properties(height=320))
-                st.altair_chart(chart, use_container_width=True)
+                st.altair_chart(chart, use_container_width=True, theme=None)
             else:
                 st.info(L["no_scat"])
 
@@ -1179,7 +1179,7 @@ def render_lisa_tab(res, grid_utm, export_df, *, lang="vi", region_id="region", 
                 zero_rule = alt.Chart(pd.DataFrame({"x": [0.0]})).mark_rule(
                     color="#a7dbff", strokeDash=[5, 4], strokeWidth=1.8
                 ).encode(x="x:Q")
-                st.altair_chart(style_night_chart((pts_chart + zero_rule).interactive().properties(height=265)), use_container_width=True)
+                st.altair_chart(style_night_chart((pts_chart + zero_rule).interactive().properties(height=265)), use_container_width=True, theme=None)
             else:
                 st.info("Chưa đủ quan sát để vẽ hồ sơ NTL theo khoảng cách." if is_vi else "Not enough observations for the NTL distance profile.")
 

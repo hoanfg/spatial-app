@@ -322,6 +322,6 @@ def render_quality_panel(*, res, grid_utm, lang, ee, dataset, scale_m):
                             tooltip=[alt.Tooltip("ntl:Q", format=".2f"), alt.Tooltip("dens:Q", format=".1f")],
                         ).properties(height=280)
                     )
-                    st.altair_chart(ch, use_container_width=True)
+                    st.altair_chart(ch, use_container_width=True, theme=None)
                     st.caption("Chỉ vẽ ô có cả hai giá trị dương (trục log); tối đa 2.000 điểm." if vi
                                else "Only cells with both values positive are plotted (log axes); at most 2,000 points.")
