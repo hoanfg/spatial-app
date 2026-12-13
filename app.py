@@ -2823,7 +2823,7 @@ with tab_guide:
             st.caption(L["g_code_title"])
             st.code(CODE_SNIPPET, language="python")
         else:
-            st.markdown(f'<div class="ntl-monograph-body">{fill(_g_content, y=yr, s=size)}</div>', unsafe_allow_html=True)
+            st.markdown(fill(_g_content, y=yr, s=size))
         if "MAUP" in _g_title and size < 1000:
             st.warning(L["quality_warn"].format(s=size, px=px_per_cell))
 
