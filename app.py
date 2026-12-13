@@ -1707,8 +1707,8 @@ def legend_html(title, items):
 
 # 5. SIDEBAR (CASCADING)
 _hero_sub = (
-    "Nền tảng kinh tế lượng không gian mã nguồn mở đo lường hoạt động đô thị từ bức xạ vệ tinh NOAA VIIRS, "
-    "cụm Local Moran's I và động học không – thời gian."
+    "Công cụ kinh tế lượng không gian mã nguồn mở đo lường hoạt động đô thị từ bức xạ vệ tinh NOAA VIIRS, "
+    "phân cụm Local Moran's I và động lực không - thời gian."
     if LANG == "vi"
     else "An open spatial econometrics engine measuring urban activity from NOAA VIIRS orbital radiance, "
          "Local Moran's I clusters, and space-time dynamics."
