@@ -670,6 +670,16 @@ div[data-testid="stHorizontalBlock"]:has(.ntl-brand) [data-testid="stRadio"] [ro
   background:rgba(6,9,16,.56)!important;backdrop-filter:blur(12px);border-color:var(--ntl-rule)!important;border-radius:6px!important;
 }
 
+/* Frosted dark-glass backing for all bordered cards & solid dark backing for Vega-Lite charts */
+div[data-testid="stVerticalBlockBorderWrapper"]{
+  background:rgba(7,10,17,.76)!important;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+  border:1px solid rgba(235,238,245,.12)!important;border-radius:6px!important;
+}
+[data-testid="stVegaLiteChart"]{
+  background:#070A10!important;border:1px solid rgba(235,238,245,.09)!important;
+  border-radius:6px!important;padding:6px 8px 4px!important;overflow:hidden;
+}
+
 /* Control deck: Translucent Glass Spotlight Command Bar */
 div[data-testid="stVerticalBlockBorderWrapper"]:has(.ntl-cmd){
   background:rgba(7,10,17,.56)!important;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
@@ -845,17 +855,18 @@ def style_night_chart(chart):
         )
         .configure_view(
             fill="#070A10",
-            stroke="rgba(235, 238, 245, 0.08)",
+            stroke="rgba(235, 238, 245, 0.10)",
             strokeWidth=1,
         )
         .configure_axis(
             grid=True,
-            gridColor="rgba(167, 219, 255, 0.075)",
+            gridColor="rgba(167, 219, 255, 0.13)",
             gridDash=[2, 3],
-            domain=False,
-            tickColor="rgba(235, 238, 245, 0.16)",
-            labelColor="#8B96A8",
-            titleColor="#C4CCD8",
+            domain=True,
+            domainColor="rgba(235, 238, 245, 0.16)",
+            tickColor="rgba(235, 238, 245, 0.22)",
+            labelColor="#9CA7B8",
+            titleColor="#D2D9E4",
             labelFont="JetBrains Mono, ui-monospace, Menlo, Consolas, monospace",
             labelFontSize=11,
             titleFont="Instrument Sans, system-ui, sans-serif",
@@ -864,17 +875,17 @@ def style_night_chart(chart):
             titlePadding=8,
         )
         .configure_legend(
-            labelColor="#98A2B3",
-            titleColor="#C4CCD8",
+            labelColor="#A6B0C0",
+            titleColor="#D2D9E4",
             labelFont="Instrument Sans, system-ui, sans-serif",
             labelFontSize=11,
             titleFont="Instrument Sans, system-ui, sans-serif",
             titleFontSize=11,
-            orient="top-right",
-            fillColor="rgba(5, 7, 11, 0.80)",
-            strokeColor="rgba(235, 238, 245, 0.10)",
+            orient="bottom",
+            direction="horizontal",
+            columns=4,
+            symbolStrokeColor="rgba(235, 238, 245, 0.28)",
             padding=8,
-            cornerRadius=4,
         )
         .configure_title(
             color="#EDEAE2",
