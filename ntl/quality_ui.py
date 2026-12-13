@@ -12,6 +12,7 @@ from .formatting import fmt_p  # noqa: F401
 from .lisa_core import edge_cell_mask
 from .validation import MIN_CELLS, compare_clipping, export_columns as val_export, proxy_agreement
 from .zonal import zonal_stat, zonal_sum_native
+from .ui_theme import style_night_chart
 
 _STATUS = {"ok": ("Tốt", "OK"), "warn": ("Cần lưu ý", "Warning"), "info": ("Thông tin", "Info")}
 _STATUS_ICON = {"ok": "✅", "warn": "⚠️", "info": "ℹ️"}
@@ -314,11 +315,13 @@ def render_quality_panel(*, res, grid_utm, lang, ee, dataset, scale_m):
                 if len(df) > 2000:
                     df = df.sample(2000, random_state=0)
                 if len(df) >= 5:
-                    ch = alt.Chart(df).mark_circle(color="#ffaa00", size=34, opacity=0.65).encode(
-                        x=alt.X("ntl:Q", title="NTL (nW/cm²/sr)", scale=alt.Scale(type="log")),
-                        y=alt.Y("dens:Q", title=(_PROXY_LABEL[kind][0 if vi else 1] + " / km²"), scale=alt.Scale(type="log")),
-                        tooltip=[alt.Tooltip("ntl:Q", format=".2f"), alt.Tooltip("dens:Q", format=".1f")],
-                    ).properties(height=280)
+                    ch = style_night_chart(
+                        alt.Chart(df).mark_circle(color="#f2b450", size=34, opacity=0.68).encode(
+                            x=alt.X("ntl:Q", title="NTL (nW/cm²/sr)", scale=alt.Scale(type="log")),
+                            y=alt.Y("dens:Q", title=(_PROXY_LABEL[kind][0 if vi else 1] + " / km²"), scale=alt.Scale(type="log")),
+                            tooltip=[alt.Tooltip("ntl:Q", format=".2f"), alt.Tooltip("dens:Q", format=".1f")],
+                        ).properties(height=280)
+                    )
                     st.altair_chart(ch, use_container_width=True)
                     st.caption("Chỉ vẽ ô có cả hai giá trị dương (trục log); tối đa 2.000 điểm." if vi
                                else "Only cells with both values positive are plotted (log axes); at most 2,000 points.")

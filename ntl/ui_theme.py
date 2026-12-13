@@ -1,8 +1,10 @@
 """Visual theme and reusable Streamlit components."""
 from __future__ import annotations
 
+import base64
 import html as _html
 import math
+from pathlib import Path
 import re
 
 import streamlit as st
@@ -13,7 +15,7 @@ NIGHT = "#0A1024"
 
 _FONTS = """
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..700&family=Instrument+Sans:wght@400;500;600&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400..600;1,6..72,400..500&family=Instrument+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
 </style>
 """
 
@@ -53,11 +55,11 @@ hr{border:0!important;border-top:1px solid var(--ntl-line)!important;background:
 @keyframes ntlLit{from{opacity:0;transform:scale(.6)}to{opacity:var(--o);transform:none}}
 
 .ntl-field i.t{animation:ntlLit .5s cubic-bezier(.2,.7,.2,1) var(--d) forwards,
-  ntlTwinkle var(--t) ease-in-out calc(var(--d) + 1s + var(--p)) infinite}
-@keyframes ntlTwinkle{0%,100%{opacity:var(--o)}50%{opacity:calc(var(--o) * .35)}}
+  ntlTwinkle var(--t) ease-in-out calc(var(--d) + .4s + var(--p)) infinite}
+@keyframes ntlTwinkle{0%,100%{opacity:var(--o)}48%{opacity:calc(var(--o) * .20)}}
 .ntl-field i.r{animation:ntlLit .5s cubic-bezier(.2,.7,.2,1) var(--d) forwards,
-  ntlRipple 6s ease-out calc(var(--d) + 1.6s + var(--r)) infinite}
-@keyframes ntlRipple{0%,38%,100%{opacity:var(--o)}10%{opacity:1}}
+  ntlRipple 4.8s ease-out calc(var(--d) + .6s + var(--r)) infinite}
+@keyframes ntlRipple{0%,38%,100%{opacity:var(--o);transform:none}14%{opacity:1;transform:scale(1.08)}}
 
 html.ntl-offscreen .ntl-field i.t,html.ntl-offscreen .ntl-field i.r{animation-play-state:paused}
 html.ntl-calm .ntl-field i.t,html.ntl-calm .ntl-field i.r{animation:ntlLit .5s cubic-bezier(.2,.7,.2,1) var(--d) forwards}
@@ -478,18 +480,8 @@ _FX_JS = r"""
 
   var root = D.documentElement;
   var nav = P.navigator || {};
-  var weak = reduce || (nav.hardwareConcurrency && nav.hardwareConcurrency <= 2) ||
-             (nav.deviceMemory && nav.deviceMemory <= 2) || (nav.connection && nav.connection.saveData);
-  if (weak) { root.classList.add('ntl-calm'); }
-  else if (P.requestAnimationFrame) {
-
-    var n = 0, t0 = 0;
-    (function probe(ts) {
-      if (!t0) { t0 = ts; }
-      if (++n < 40) { P.requestAnimationFrame(probe); return; }
-      if ((ts - t0) / (n - 1) > 34) { root.classList.add('ntl-calm'); }
-    })(0);
-  }
+  var weak = reduce || (nav.connection && nav.connection.saveData);
+  root.classList.toggle('ntl-calm', !!weak);
 
   setInterval(function () {
     var h = D.querySelector('.ntl-hero');
@@ -575,12 +567,322 @@ _FX_JS = r"""
 """
 
 
+_OBSERVATORY_CSS = """
+<style>
+/* ===== "See the World at Night" — Orbital Observatory Theme ===== */
+:root{
+  --ntl-sodium:#F2B450;
+  --ntl-led:#A7DBFF;
+  --ntl-night:#05070B;
+  --ntl-surface:#0A0D14;
+  --ntl-elevated:#111622;
+  --ntl-ink:#EDEAE2;
+  --ntl-ink-soft:#98A2B3;
+  --ntl-ink-dim:#626C7E;
+  --ntl-line:rgba(235,238,245,.085);
+  --ntl-rule:rgba(235,238,245,.13);
+  --ntl-glass:rgba(5,7,11,.88);
+  --ntl-serif:"Newsreader",Georgia,"Palatino Linotype",serif;
+  --ntl-display:"Instrument Sans",system-ui,-apple-system,sans-serif;
+  --ntl-mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --ntl-body:"Instrument Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --ntl-r-panel:6px;
+  --ntl-r-ctl:4px;
+}
+
+/* Clean deep-night canvas — satellite background shines through transparent main */
+[data-testid="stAppViewContainer"]{
+  background-color:var(--ntl-night)!important;
+  color:var(--ntl-ink);
+}
+[data-testid="stMain"]{
+  background:transparent!important;
+  color:var(--ntl-ink);
+}
+.stApp{color:var(--ntl-ink);background:transparent!important}
+
+/* Hero: exact "See the world at night." translucent glass + atmospheric horizon + square sodium pixels */
+.ntl-hero{
+  position:relative;overflow:hidden;min-height:224px;
+  border-radius:6px;border:1px solid rgba(235,238,245,.14);
+  background:
+    radial-gradient(85% 115% at 78% 55%,rgba(242,180,80,.085) 0%,transparent 58%),
+    radial-gradient(65% 75% at 22% 0%,rgba(92,142,206,.12) 0%,transparent 65%),
+    rgba(6,9,16,.56)!important;
+  backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+  color:var(--ntl-ink);
+}
+.ntl-hero:before,.ntl-hero:after{display:none!important}
+.ntl-horizon{
+  position:absolute;left:-10%;right:-10%;top:-186px;height:220px;border-radius:50%;
+  border-bottom:1px solid rgba(167,219,255,.24);
+  box-shadow:0 8px 34px rgba(102,159,224,.14);pointer-events:none;z-index:1;
+}
+.ntl-hero-rule{
+  position:absolute;left:0;right:0;bottom:0;height:1px;pointer-events:none;z-index:2;
+  background:linear-gradient(90deg,transparent 0%,rgba(167,219,255,.24) 26%,rgba(242,180,80,.72) 74%,rgba(250,229,184,.92) 100%);
+}
+.ntl-field{
+  left:0!important;right:0!important;width:100%!important;
+  grid-template-columns:repeat(44,1fr)!important;gap:3px!important;
+  padding:36px 24px 20px!important;
+  -webkit-mask-image:linear-gradient(90deg,transparent 0%,transparent 38%,rgba(0,0,0,.08) 47%,rgba(0,0,0,.46) 59%,rgba(0,0,0,.88) 72%,#000 84%);
+  mask-image:linear-gradient(90deg,transparent 0%,transparent 38%,rgba(0,0,0,.08) 47%,rgba(0,0,0,.46) 59%,rgba(0,0,0,.88) 72%,#000 84%);
+}
+/* Fresh NTL radiance ramp + creamy white core with crisp thin cyan rim (borderless) */
+.ntl-field i{box-sizing:border-box;border-radius:1.5px!important;background:#5C2E0B}
+.ntl-field i.e{background:transparent!important;opacity:0!important;animation:none!important;box-shadow:none!important}
+.ntl-field i.d1{background:#66310C}
+.ntl-field i.d2{background:#AD5614}
+.ntl-field i.a{background:#E28A22}
+.ntl-field i.s{background:#F6BC45;box-shadow:0 0 5px rgba(246,188,69,.28)}
+.ntl-field i.g{background:#FFE070;box-shadow:0 0 9px rgba(255,224,112,.55)}
+.ntl-field i.pk{background:#FFF9E4;box-shadow:0 0 0 1px rgba(56,232,255,.92),0 0 10px rgba(56,232,255,.35),0 0 14px rgba(255,249,228,.65)}
+.ntl-hero-body{padding:34px 40px 32px;max-width:780px;width:100%}
+.ntl-kicker{
+  font-family:var(--ntl-mono);font-size:.7rem;font-weight:500;letter-spacing:.14em;
+  text-transform:uppercase;color:var(--ntl-sodium);margin-bottom:10px;
+}
+.ntl-title{
+  font-family:var(--ntl-serif)!important;font-size:2.35rem!important;font-weight:400!important;
+  line-height:1.08!important;letter-spacing:-.02em!important;color:var(--ntl-ink)!important;
+}
+.ntl-title em{color:var(--ntl-sodium);font-style:italic;font-weight:400}
+.ntl-sub{color:#B4BDCB!important;font-size:.94rem;max-width:68ch!important;line-height:1.55;margin-top:12px}
+.ntl-facts{position:relative;display:flex;flex-wrap:nowrap;white-space:nowrap;margin-top:22px;padding-top:14px;border-top:0}
+.ntl-facts:before{
+  content:"";position:absolute;left:0;right:0;top:0;height:1px;
+  background:linear-gradient(90deg,rgba(235,238,245,.15) 0%,rgba(235,238,245,.08) 74%,transparent 100%);
+}
+.ntl-facts div{padding:0 16px;border-left-color:rgba(235,238,245,.1)}
+.ntl-facts div:first-child{padding-left:0}
+.ntl-facts dt,.ntl-meta dt{color:#7C8698!important;font-family:var(--ntl-mono);font-size:.65rem;letter-spacing:.09em}
+.ntl-facts dd,.ntl-meta dd{color:var(--ntl-ink)!important;font-family:var(--ntl-mono);font-size:.82rem;font-weight:500}
+@media (max-width:900px){
+  .ntl-facts{flex-wrap:wrap;white-space:normal}
+}
+
+/* Top bar & brand */
+.ntl-mark{background:rgba(6,9,16,.65);border:1px solid var(--ntl-rule);border-radius:4px;backdrop-filter:blur(10px)}
+.ntl-brand b{color:var(--ntl-ink);font-family:var(--ntl-serif);font-weight:500;font-size:1.12rem}
+.ntl-brand span{color:var(--ntl-ink-dim);font-family:var(--ntl-mono)}
+div[data-testid="stHorizontalBlock"]:has(.ntl-brand) [data-testid="stRadio"] [role="radiogroup"]{
+  background:rgba(6,9,16,.56)!important;backdrop-filter:blur(12px);border-color:var(--ntl-rule)!important;border-radius:6px!important;
+}
+
+/* Control deck: Translucent Glass Spotlight Command Bar */
+div[data-testid="stVerticalBlockBorderWrapper"]:has(.ntl-cmd){
+  background:rgba(7,10,17,.56)!important;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
+  border:1px solid rgba(235,238,245,.12)!important;
+  border-radius:6px!important;box-shadow:none!important;padding:1rem 1.25rem .85rem!important;
+  margin:.5rem 0 1.2rem!important;position:relative;
+}
+div[data-testid="stVerticalBlockBorderWrapper"]:has(.ntl-cmd):before{
+  content:"";position:absolute;left:0;right:0;top:0;height:1px;
+  background:linear-gradient(90deg,transparent,rgba(167,219,255,.28),rgba(242,180,80,.78),transparent);
+}
+.ntl-cmd-meta{
+  display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;
+  margin-bottom:.65rem;font-family:var(--ntl-mono);font-size:.69rem;letter-spacing:.08em;
+  text-transform:uppercase;color:#8C96A8;
+}
+.ntl-cmd-path{color:#C4CCD8;text-transform:none;letter-spacing:.01em;font-size:.78rem}
+.ntl-cmd-path b{color:var(--ntl-sodium);font-weight:500}
+
+/* Purge default Streamlit purple-blue input/select/expander backgrounds -> clean translucent glass */
+[data-testid="stTextInput"] div[data-baseweb="input"],
+[data-testid="stTextInput"] div[data-baseweb="base-input"],
+[data-testid="stSelectbox"] div[data-baseweb="select"]>div,
+div[data-baseweb="input"],div[data-baseweb="base-input"],div[data-baseweb="select"]>div{
+  background:rgba(255,255,255,.045)!important;border:1px solid rgba(235,238,245,.13)!important;
+  border-radius:4px!important;color:var(--ntl-ink)!important;box-shadow:none!important;
+}
+div[data-baseweb="input"]:hover,div[data-baseweb="base-input"]:hover,div[data-baseweb="select"]>div:hover{
+  background:rgba(255,255,255,.065)!important;border-color:rgba(242,180,80,.48)!important;
+}
+div[data-baseweb="input"] input,div[data-baseweb="base-input"] input{
+  background:transparent!important;color:var(--ntl-ink)!important;
+}
+div[data-baseweb="input"] input::placeholder{color:#8C96A8!important;opacity:1!important}
+div[data-baseweb="select"] span,div[data-baseweb="select"] div{color:var(--ntl-ink)!important}
+div[data-baseweb="popover"]>div,ul[data-baseweb="menu"]{
+  background:rgba(8,11,18,.94)!important;backdrop-filter:blur(14px);border:1px solid var(--ntl-rule)!important;
+}
+div[data-testid="stExpander"],div[data-testid="stExpander"] details,div[data-testid="stExpander"] summary{
+  background:transparent!important;border-color:rgba(235,238,245,.1)!important;color:#A6B0C0!important;
+}
+div[data-testid="stExpander"] summary:hover{color:var(--ntl-ink)!important}
+div[data-testid="stVerticalBlockBorderWrapper"]:has(.ntl-cmd) button[data-testid="stBaseButton-primary"]{
+  background:var(--ntl-sodium)!important;border:1px solid var(--ntl-sodium)!important;color:#05070B!important;
+  border-radius:4px!important;box-shadow:none!important;font-weight:600!important;min-height:2.65rem!important;
+  white-space:nowrap!important;
+}
+button[data-testid="stBaseButton-primary"] p,button[kind="primary"] p{color:#05070B!important;white-space:nowrap!important}
+button[data-testid="stBaseButton-secondary"]{
+  background:rgba(255,255,255,.045)!important;border:1px solid rgba(235,238,245,.13)!important;color:var(--ntl-ink)!important;
+}
+button[data-testid="stBaseButton-secondary"]:hover:not(:disabled){
+  border-color:var(--ntl-sodium)!important;background:rgba(242,180,80,.10)!important;
+}
+[class*="st-key-srch_hit"] button{background:rgba(12,16,24,.72)!important;border-color:var(--ntl-line)!important}
+[class*="st-key-srch_hit"] button:hover:not(:disabled){border-color:var(--ntl-sodium)!important;background:rgba(242,180,80,.12)!important}
+
+/* Open breathing space + single translucent 01-04 workflow strip */
+.ntl-flow-strip{
+  display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 24px;
+  margin-top:clamp(76px,15vh,180px);padding:12px 18px;border-radius:6px;
+  background:rgba(5,8,14,.46);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+  border:1px solid rgba(235,238,245,.09);font-family:var(--ntl-mono);font-size:.74rem;color:#9AA5B8;
+}
+.ntl-flow-strip b{color:var(--ntl-sodium);font-weight:500;margin-right:6px}
+
+/* Editorial Figure Plates (Map headers) */
+.ntl-fig-plate{
+  display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:6px 18px;
+  margin:6px 0 10px;padding-bottom:8px;border-bottom:1px solid var(--ntl-line);
+}
+.ntl-fig-tag{font-family:var(--ntl-mono);font-size:.68rem;letter-spacing:.12em;text-transform:uppercase;color:var(--ntl-sodium);margin-right:10px}
+.ntl-fig-title{font-family:var(--ntl-serif);font-size:1.28rem;font-weight:500;color:var(--ntl-ink)}
+.ntl-fig-meta{font-family:var(--ntl-mono);font-size:.72rem;color:var(--ntl-ink-dim)}
+
+/* Field Notes (Monograph Reading Guide) */
+.ntl-monograph{
+  background:var(--ntl-surface);border:1px solid var(--ntl-line);border-radius:6px;
+  padding:26px 30px;max-width:74ch;
+}
+.ntl-mono-num{font-family:var(--ntl-serif);font-style:italic;font-size:2rem;color:var(--ntl-sodium);line-height:1;margin-bottom:6px}
+.ntl-mono-h{font-family:var(--ntl-serif);font-size:1.45rem;font-weight:500;color:var(--ntl-ink);margin-bottom:14px;line-height:1.25}
+.ntl-monograph-body p,.ntl-monograph-body li{max-width:66ch;line-height:1.75;color:#D4D8E0;font-size:.94rem}
+
+/* KPI ledger: frameless hairline dividers, editorial accent on key metrics */
+div[data-testid="stHorizontalBlock"]:has(div[data-testid="stMetric"]){
+  border-top:1px solid var(--ntl-line)!important;border-bottom:1px solid var(--ntl-line)!important;
+}
+div[data-testid="stHorizontalBlock"]:has(div[data-testid="stMetric"])>div:not(:first-child){
+  border-left:1px solid var(--ntl-line)!important;
+}
+div[data-testid="stHorizontalBlock"]:has(div[data-testid="stMetric"])>div:nth-child(2) [data-testid="stMetricValue"],
+div[data-testid="stHorizontalBlock"]:has(div[data-testid="stMetric"])>div:nth-child(4) [data-testid="stMetricValue"]{
+  color:var(--ntl-sodium)!important;
+}
+div[data-testid="stMetricLabel"] p{
+  color:var(--ntl-ink-dim)!important;opacity:1!important;font-family:var(--ntl-mono)!important;
+  font-size:.68rem!important;letter-spacing:.08em!important;
+  white-space:normal!important;overflow:visible!important;text-overflow:clip!important;
+}
+div[data-testid="stMetricValue"]{
+  font-family:var(--ntl-mono)!important;font-weight:500!important;color:var(--ntl-ink)!important;
+  font-size:clamp(1.15rem,1.45vw,1.55rem)!important;font-variant-numeric:tabular-nums!important;
+}
+
+/* Tabs, headers, expanders, Reading Guide */
+div[data-baseweb="tab-list"]{
+  background:var(--ntl-glass)!important;border-bottom:1px solid var(--ntl-line)!important;
+}
+button[data-baseweb="tab"]{color:var(--ntl-ink-soft)!important;opacity:1!important;font-family:var(--ntl-display)!important;font-weight:500!important}
+button[data-baseweb="tab"]:hover,button[data-baseweb="tab"][aria-selected="true"]{color:var(--ntl-ink)!important}
+div[data-baseweb="tab-highlight"]{background:var(--ntl-sodium)!important;height:2px!important}
+[data-testid="stMain"] h2,[data-testid="stMain"] h3{font-family:var(--ntl-serif)!important;font-weight:500!important;color:var(--ntl-ink)}
+[data-testid="stMain"] h3[data-ntl-index]:before{
+  border-color:rgba(242,180,80,.45)!important;color:var(--ntl-sodium)!important;font-family:var(--ntl-mono)!important;
+}
+div[data-testid="stExpander"]{border-bottom:1px solid var(--ntl-line)!important}
+div[data-testid="stExpander"] [data-testid="stMarkdownContainer"] p,
+div[data-testid="stExpander"] [data-testid="stMarkdownContainer"] li{
+  max-width:68ch;line-height:1.7;color:var(--ntl-ink-soft);
+}
+div[data-testid="stDataFrame"]{background:var(--ntl-surface)!important;border:1px solid var(--ntl-line)!important;box-shadow:none!important}
+iframe[title="streamlit_folium.st_folium"]{
+  border-radius:6px!important;box-shadow:0 0 0 1px var(--ntl-rule)!important;
+}
+.ntl-top{background:var(--ntl-surface)!important;border-color:var(--ntl-rule)!important;color:var(--ntl-sodium)!important}
+</style>
+"""
+
+
+_BG_CSS_CACHE: str | None = None
+
+
+def _night_bg_css() -> str:
+    global _BG_CSS_CACHE
+    if _BG_CSS_CACHE is not None:
+        return _BG_CSS_CACHE
+    bg_path = Path(__file__).resolve().parents[1] / "assets" / "night_satellite_bg.jpg"
+    if not bg_path.is_file():
+        _BG_CSS_CACHE = ""
+        return ""
+    b64 = base64.b64encode(bg_path.read_bytes()).decode("ascii")
+    _BG_CSS_CACHE = (
+        "<style>"
+        '[data-testid="stAppViewContainer"]{'
+        f'background-image:linear-gradient(180deg,rgba(4,6,12,.58) 0%,rgba(4,6,11,.44) 48%,rgba(3,5,10,.64) 100%),'
+        f'url("data:image/jpeg;base64,{b64}")!important;'
+        "background-size:cover!important;background-position:center center!important;"
+        "background-attachment:fixed!important;background-repeat:no-repeat!important;}"
+        "</style>"
+    )
+    return _BG_CSS_CACHE
+
+
 def inject_theme() -> None:
     st.markdown(_FONTS, unsafe_allow_html=True)
     st.markdown(_THEME_CSS, unsafe_allow_html=True)
     st.markdown(_UX_CSS, unsafe_allow_html=True)
     st.markdown(_LAYOUT_CSS, unsafe_allow_html=True)
     st.markdown(_SHEET_CSS, unsafe_allow_html=True)
+    st.markdown(_OBSERVATORY_CSS, unsafe_allow_html=True)
+    bg_css = _night_bg_css()
+    if bg_css:
+        st.markdown(bg_css, unsafe_allow_html=True)
+
+
+def style_night_chart(chart):
+    """Apply the unified 'See the World at Night' observatory style to an Altair chart."""
+    return (
+        chart.properties(
+            background="#070A10",
+            padding={"left": 10, "right": 14, "top": 12, "bottom": 10},
+        )
+        .configure_view(
+            fill="#070A10",
+            stroke="rgba(235, 238, 245, 0.08)",
+            strokeWidth=1,
+        )
+        .configure_axis(
+            grid=True,
+            gridColor="rgba(167, 219, 255, 0.075)",
+            gridDash=[2, 3],
+            domain=False,
+            tickColor="rgba(235, 238, 245, 0.16)",
+            labelColor="#8B96A8",
+            titleColor="#C4CCD8",
+            labelFont="JetBrains Mono, ui-monospace, Menlo, Consolas, monospace",
+            labelFontSize=11,
+            titleFont="Instrument Sans, system-ui, sans-serif",
+            titleFontSize=12,
+            titleFontWeight="normal",
+            titlePadding=8,
+        )
+        .configure_legend(
+            labelColor="#98A2B3",
+            titleColor="#C4CCD8",
+            labelFont="Instrument Sans, system-ui, sans-serif",
+            labelFontSize=11,
+            titleFont="Instrument Sans, system-ui, sans-serif",
+            titleFontSize=11,
+            orient="top-right",
+            fillColor="rgba(5, 7, 11, 0.80)",
+            strokeColor="rgba(235, 238, 245, 0.10)",
+            padding=8,
+            cornerRadius=4,
+        )
+        .configure_title(
+            color="#EDEAE2",
+            font="Newsreader, Georgia, serif",
+            fontSize=14,
+            fontWeight="normal",
+        )
+    )
 
 
 def enable_fx() -> None:
@@ -596,50 +898,68 @@ def _esc(x) -> str:
     return _html.escape(str(x))
 
 
-def _field_html(cols: int = 26, rows: int = 7) -> str:
-    """Build the decorative grid field used by the hero banner."""
-    seed = 11
+def _field_html(cols: int = 44, rows: int = 9) -> str:
+    """Build a 44x9 square-pixel VIIRS radiance field with pixel-snapped glowing white boundary."""
+    cx0, cy0 = cols * 0.77, rows * 0.48
+    centers = (
+        (cx0, cy0, 1.05, cols * 0.14),
+        (cols * 0.62, rows * 0.60, 0.72, cols * 0.12),
+        (cols * 0.89, rows * 0.36, 0.56, cols * 0.10),
+        (cols * 0.45, rows * 0.50, 0.46, cols * 0.11),
+        (cols * 0.25, rows * 0.56, 0.34, cols * 0.10),
+    )
+    grid_i = [[0.0] * cols for _ in range(rows)]
+    lit = [[False] * cols for _ in range(rows)]
+    for r in range(rows):
+        for c in range(cols):
+            val = sum(
+                w * max(0.0, 1.0 - math.hypot((c - cx) * 0.90, (r - cy) * 1.48) / rad)
+                for cx, cy, w, rad in centers
+            )
+            grid_i[r][c] = val
+            if (r == 0 or r == rows - 1) and val < 0.26:
+                lit[r][c] = False
+            else:
+                lit[r][c] = val >= 0.14
 
-    def rnd() -> float:
-        nonlocal seed
-        seed = (seed * 1103515245 + 12345) & 0x7FFFFFFF
-        return seed / 0x7FFFFFFF
-
-    cx0, cy0 = 18.0, 3.0
-    blobs = [(cx0, cy0, 1.0, 3.4), (9.5, 4.4, .62, 2.5), (23.0, 5.0, .5, 2.0), (13.0, 1.0, .4, 2.2), (4.5, 2.2, .3, 1.7)]
     out = []
     for r in range(rows):
         for c in range(cols):
-            v = sum(a * math.exp(-((c - bx) ** 2 + (r - by) ** 2) / (2 * s * s)) for bx, by, a, s in blobs)
-            v += (rnd() - .5) * .3
-            if v < .16:
-                cls, o = "", .12
-            elif v < .36:
-                cls, o = "s", .4
-            elif v < .6:
-                cls, o = "s", .72
-            elif v < .86:
-                cls, o = "s g", 1
+            if not lit[r][c]:
+                out.append('<i class="e"></i>')
+                continue
+            intensity = grid_i[r][c]
+            h1 = abs(math.sin((c + 1) * 12.9898 + (r + 1) * 78.233) * 43758.5453) % 1.0
+            h2 = abs(math.sin((c + 3) * 39.3468 + (r + 7) * 11.135) * 24634.6345) % 1.0
+            if intensity > 0.86:
+                cls, o = "pk", 0.96
+            elif intensity > 0.68:
+                cls, o = "g", 0.88 + h1 * 0.12
+            elif intensity > 0.48:
+                cls, o = "s", 0.72 + h1 * 0.22
+            elif intensity > 0.32:
+                cls, o = "a", 0.56 + h1 * 0.22
+            elif intensity > 0.21:
+                cls, o = "d2", 0.44 + h1 * 0.20
             else:
-                cls, o = "l", 1
-            d = math.hypot(c - cx0, r - cy0) * .034
-            idx = r * cols + c
-            tw = ""
-            if o >= .4 and (idx * 37 + 5) % 11 < 4:
+                cls, o = "d1", 0.32 + h1 * 0.16
+            dist = math.hypot(c - cx0, r - cy0)
+            d = dist * 0.025
+            if h2 < 0.52:
                 cls = (cls + " t").strip()
-                tw = f";--t:{2.8 + (idx % 5) * .7:.1f}s;--p:{(idx % 7) * .35:.2f}s"
-            elif o >= .4:
+                tw = f";--t:{1.9 + h1 * 3.2:.2f}s;--p:{h2 * 4.2:.2f}s"
+            else:
                 cls = (cls + " r").strip()
-                tw = f";--r:{math.hypot(c - cx0, r - cy0) * .16:.2f}s"
-            out.append(f'<i class="{cls}" style="--d:{d:.2f}s;--o:{o}{tw}"></i>')
+                tw = f";--r:{dist * 0.14:.2f}s"
+            out.append(f'<i class="{cls}" style="--d:{d:.2f}s;--o:{o:.2f}{tw}"></i>')
     return "".join(out)
 
 
 _FIELD = None
 
 
-def hero(title: str, subtitle: str, facts=None, chips=None) -> None:
-    """Render the hero banner with optional label-value facts."""
+def hero(title: str, subtitle: str, facts=None, chips=None, *, lang: str = "en") -> None:
+    """Render the bilingual 'See the world at night.' translucent hero banner."""
     global _FIELD
     if _FIELD is None:
         _FIELD = _field_html()
@@ -649,11 +969,19 @@ def hero(title: str, subtitle: str, facts=None, chips=None) -> None:
         fh = '<dl class="ntl-facts">' + "".join(
             f"<div><dt>{_esc(k)}</dt><dd>{_esc(v)}</dd></div>" for k, v in items
         ) + "</dl>"
-    clean = re.sub(r"^[^\w]+", "", title)
+    if lang == "vi":
+        kicker = "QUAN SÁT ÁNH SÁNG BAN ĐÊM TỪ QUỸ ĐẠO"
+        headline = "Nhìn thế giới <em>về đêm.</em>"
+    else:
+        kicker = "ORBITAL NIGHTTIME LIGHTS OBSERVATORY"
+        headline = "See the world <em>at night.</em>"
     st.markdown(
-        f'<div class="ntl-hero"><div class="ntl-field" aria-hidden="true">{_FIELD}</div>'
-        f'<div class="ntl-hero-body"><div class="ntl-title">{_esc(clean)}</div>'
-        f'<div class="ntl-sub">{_esc(subtitle)}</div>{fh}</div></div>',
+        f'<div class="ntl-hero"><div class="ntl-horizon" aria-hidden="true"></div>'
+        f'<div class="ntl-field" aria-hidden="true">{_FIELD}</div>'
+        f'<div class="ntl-hero-body"><div class="ntl-kicker">{kicker}</div>'
+        f'<div class="ntl-title">{headline}</div>'
+        f'<div class="ntl-sub">{_esc(subtitle)}</div>{fh}</div>'
+        f'<div class="ntl-hero-rule" aria-hidden="true"></div></div>',
         unsafe_allow_html=True,
     )
 
@@ -790,6 +1118,58 @@ def place_banner(place: str, facts, signature=None, coord=None) -> None:
 
 def section(title: str) -> None:
     st.markdown(f'<div class="ntl-sec">{_esc(title)}</div>', unsafe_allow_html=True)
+
+
+def figure_plate(tag: str, title: str, meta: str = "") -> None:
+    """Render an editorial cartographic plate header above a map or chart."""
+    meta_html = f'<span class="ntl-fig-meta">{_esc(meta)}</span>' if meta else ""
+    st.markdown(
+        f'<div class="ntl-fig-plate">'
+        f'<div><span class="ntl-fig-tag">{_esc(tag)}</span>'
+        f'<span class="ntl-fig-title">{_esc(title)}</span></div>'
+        f'{meta_html}</div>',
+        unsafe_allow_html=True,
+    )
+
+
+def _specimen_pixels(pattern: str) -> str:
+    """Generate a deterministic 14x5 square-pixel nocturnal radiance miniature."""
+    cols, rows = 14, 5
+    blobs_map = {
+        "polycentric": [(5.0, 2.2, 1.0, 2.2), (10.2, 1.6, 0.72, 1.8), (8.2, 3.6, 0.52, 1.5)],
+        "radial": [(6.8, 2.4, 1.15, 2.6), (3.5, 3.2, 0.45, 1.6), (10.5, 2.6, 0.48, 1.6)],
+        "coastal": [(3.2, 1.2, 0.85, 1.6), (6.5, 2.1, 1.0, 1.7), (9.8, 3.1, 0.82, 1.6), (12.0, 3.6, 0.55, 1.4)],
+    }
+    blobs = blobs_map.get(pattern, blobs_map["polycentric"])
+    cells = []
+    for r in range(rows):
+        for c in range(cols):
+            v = sum(a * math.exp(-((c - bx) ** 2 + (r - by) ** 2) / (2 * s * s)) for bx, by, a, s in blobs)
+            v = min(1.0, max(0.0, v))
+            if v > 0.86:
+                bg = "#A7DBFF"
+            elif v > 0.62:
+                bg = "#F2B450"
+            elif v > 0.35:
+                bg = "#9E6D28"
+            elif v > 0.16:
+                bg = "#25344E"
+            else:
+                bg = "#101622"
+            cells.append(f'<i style="background:{bg}"></i>')
+    return "".join(cells)
+
+
+def specimen_card(plate_id: str, coord: str, name: str, desc: str, pattern: str = "polycentric") -> None:
+    """Render an Observatory Specimen Plate card with a square-pixel radiance miniature."""
+    st.markdown(
+        f'<div class="ntl-spec-card">'
+        f'<div class="ntl-spec-top"><span>{_esc(plate_id)}</span><span>{_esc(coord)}</span></div>'
+        f'<div class="ntl-spec-grid" aria-hidden="true">{_specimen_pixels(pattern)}</div>'
+        f'<div><div class="ntl-spec-name">{_esc(name)}</div>'
+        f'<div class="ntl-spec-desc">{_esc(desc)}</div></div></div>',
+        unsafe_allow_html=True,
+    )
 
 
 def compute_bounds_zoom(

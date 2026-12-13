@@ -1130,13 +1130,13 @@ print(Moran(res.resid.to_numpy(), w).I)
 *         reg ln_outcome ln_ntl [aweight = area_km2], vce(robust)
 '''
 
-LANG = "vi"
+LANG = "en"
 
 _bar_brand, _bar_lang = st.columns([5, 3])
 with _bar_lang:
-    lang_choice = st.radio(" Language / Ngôn ngữ", ["Tiếng Việt", "English"], key="lang_choice",
+    lang_choice = st.radio(" Language / Ngôn ngữ", ["English", "Tiếng Việt"], key="lang_choice",
                            horizontal=True, label_visibility="collapsed",
-                           help="Đổi ngôn ngữ giao diện / Switch interface language")
+                           help="Switch interface language / Đổi ngôn ngữ giao diện")
 LANG = "vi" if lang_choice == "Tiếng Việt" else "en"
 L = TEXT[LANG]
 
@@ -1226,16 +1226,23 @@ try:
     if not (hasattr(_ui_theme, "_field_html") and hasattr(_ui_theme, "deck_label")):
         raise ImportError("ui_theme.py outdated")
     from ntl.ui_theme import (  # noqa: E402
-        compute_bounds_zoom, deck_label, empty_state, enable_fx, hero, inject_theme, place_banner, sidebar_brand,
+        compute_bounds_zoom, deck_label, empty_state, enable_fx, figure_plate, hero, inject_theme,
+        place_banner, sidebar_brand, specimen_card, style_night_chart,
     )
 except Exception:  # noqa: BLE001
     def compute_bounds_zoom(*_args, **_kwargs): return 10
+
+    def style_night_chart(chart): return chart
+
+    def figure_plate(tag, title, meta=""): pass
+
+    def specimen_card(plate_id, coord, name, desc, pattern="polycentric"): pass
 
     def inject_theme(): pass
 
     def enable_fx(): pass
 
-    def hero(title, subtitle, facts=None, chips=None):
+    def hero(title, subtitle, facts=None, chips=None, *, lang="en"):
         st.title(title)
         st.markdown(subtitle)
 
@@ -1699,14 +1706,22 @@ def legend_html(title, items):
 
 
 # 5. SIDEBAR (CASCADING)
+_hero_sub = (
+    "Công cụ kinh tế lượng không gian mã nguồn mở đo lường hoạt động đô thị từ bức xạ vệ tinh NOAA VIIRS, "
+    "phân cụm Local Moran's I và động lực không - thời gian."
+    if LANG == "vi"
+    else "An open spatial econometrics engine measuring urban activity from NOAA VIIRS orbital radiance, "
+         "Local Moran's I clusters, and space-time dynamics."
+)
 hero(
-    L["title"], L["subtitle"],
+    L["title"], _hero_sub,
     facts=[
         ("Ảnh vệ tinh" if LANG == "vi" else "Satellite imagery", f"VIIRS, {GEE_SCALE_M:g} m"),
         ("Kiểm định" if LANG == "vi" else "Tests", "Moran's I, LISA"),
         ("Hiệu chỉnh" if LANG == "vi" else "Correction", "FDR Benjamini-Hochberg"),
         ("Ranh giới" if LANG == "vi" else "Boundaries", "GADM 4.1"),
     ],
+    lang=LANG,
 )
 
 with _bar_brand:
@@ -1715,22 +1730,23 @@ with _bar_brand:
 
 _deck = st.container(border=True)
 with _deck:
-    _cL, _cP, _cR = st.columns([5.4, 3.1, 2.5], gap="large")
-    _msgs = st.container()
-
-with _cL:
-    deck_label(1, L["sb_spatial"])
     if not COUNTRIES:
         st.error(L["no_data"].format(d=DATA_ROOT))
         st.stop()
 
+    _cmd_header = st.empty()
+    _row_top = st.columns([6.0, 1.5, 2.5], vertical_alignment="center")
+    with _row_top[0]:
+        _q = st.text_input(
+            "Tra cứu địa phương" if LANG == "vi" else "Find a place", key="loc_q", label_visibility="collapsed",
+            placeholder=("Tra cứu nhanh: gõ tên thành phố, huyện hoặc tỉnh (vd: Hà Nội, Paris, Thành Đô) rồi nhấn Enter"
+                         if LANG == "vi" else
+                         "Quick find: type a city, district or province (e.g. Hanoi, Paris, Chengdu) and press Enter"),
+        )
+    with _row_top[1]:
+        year = st.selectbox(L["year"], YEARS, index=len(YEARS) - 2, help=H["year"], label_visibility="collapsed")
+    _run_slot = _row_top[2].empty()
 
-    _q = st.text_input(
-        "Tra cứu địa phương" if LANG == "vi" else "Find a place", key="loc_q", label_visibility="collapsed",
-        placeholder=("Tra cứu nhanh: gõ tên thành phố, huyện hoặc tỉnh (vd: Milano, Paris, Thành Đô) rồi nhấn Enter"
-                     if LANG == "vi" else
-                     "Quick find: type a city, district or province (e.g. Milano, Paris, Chengdu) and press Enter"),
-    )
     if _q.strip():
         _PAGE = 6
         if st.session_state.get("loc_q_prev") != _q:
@@ -1760,7 +1776,6 @@ with _cL:
                 sx(st.button, _h["label"], key=f"srch_hit_{_i}", on_click=_pick_locality,
                    args=(_h["ckey"], _h["state"], _h["cfile"]))
 
-
     country_keys = sorted(COUNTRIES.keys(), key=lambda k: _natkey(country_label(k, LANG)))
     c_wkey = f"sb_opt_country::{LANG}"
     lang_switched = st.session_state.get("_prev_lang") != LANG
@@ -1771,6 +1786,7 @@ with _cL:
     if st.session_state.get(c_wkey) not in country_keys:
         canon_c = st.session_state.get("_sel_country")
         st.session_state[c_wkey] = canon_c if canon_c in country_keys else country_keys[0]
+
     _loc = st.columns(3, vertical_alignment="bottom")
     sel_country = _loc[0].selectbox(
         L["country"], country_keys, format_func=lambda k: country_label(k, LANG),
@@ -1781,14 +1797,13 @@ with _cL:
     country_path = c_info["path"]
     sel_iso = c_info["iso3"]
 
-
     states = sorted(
-     (s for s in subdirs(country_path) if _dir_has_geojson(os.path.join(country_path, s))),
-     key=lambda s: _natkey(clean_state(s, iso=sel_iso, lang=LANG)),
-     )
+        (s for s in subdirs(country_path) if _dir_has_geojson(os.path.join(country_path, s))),
+        key=lambda s: _natkey(clean_state(s, iso=sel_iso, lang=LANG)),
+    )
     if not states:
-         st.warning(L["no_state"])
-         st.stop()
+        st.warning(L["no_state"])
+        st.stop()
 
     s_wkey = f"sb_opt_state::{LANG}::{sel_country}"
     if lang_switched and st.session_state.get("_sel_state") in states:
@@ -1797,23 +1812,21 @@ with _cL:
         canon_s = st.session_state.get("_sel_state")
         st.session_state[s_wkey] = canon_s if canon_s in states else states[0]
     sel_state = _loc[1].selectbox(
-         L["state"],
-         states,
-         format_func=lambda s: clean_state(s, iso=sel_iso, lang=LANG),
-         key=s_wkey,
-         help=H["state"],
-     )
+        L["state"], states,
+        format_func=lambda s: clean_state(s, iso=sel_iso, lang=LANG),
+        key=s_wkey, help=H["state"],
+    )
     st.session_state["_sel_state"] = sel_state
 
     counties = list_counties(country_path, sel_state)
     if not counties:
-         st.warning(L["no_county"])
-         st.stop()
+        st.warning(L["no_county"])
+        st.stop()
 
     county_files_sorted = sorted(
-         counties.keys(),
-         key=lambda f: _natkey(clean_county(counties[f], iso=sel_iso, lang=LANG)),
-     )
+        counties.keys(),
+        key=lambda f: _natkey(clean_county(counties[f], iso=sel_iso, lang=LANG)),
+    )
     f_wkey = f"sb_opt_county::{LANG}::{sel_country}::{sel_state}"
     if lang_switched and st.session_state.get("_sel_county") in county_files_sorted:
         st.session_state[f_wkey] = st.session_state["_sel_county"]
@@ -1821,37 +1834,42 @@ with _cL:
         canon_f = st.session_state.get("_sel_county")
         st.session_state[f_wkey] = canon_f if canon_f in county_files_sorted else county_files_sorted[0]
     sel_county_file = _loc[2].selectbox(
-         L["county"],
-         county_files_sorted,
-         format_func=lambda f: clean_county(counties[f], iso=sel_iso, lang=LANG),
-         key=f_wkey,
-         help=H["county"],
-     )
+        L["county"], county_files_sorted,
+        format_func=lambda f: clean_county(counties[f], iso=sel_iso, lang=LANG),
+        key=f_wkey, help=H["county"],
+    )
     st.session_state["_sel_county"] = sel_county_file
     raw_county_label = counties[sel_county_file]
     sel_county = clean_county(raw_county_label, iso=sel_iso, lang=LANG)
     file_path = os.path.join(country_path, sel_state, sel_county_file)
-    st.caption(f"{country_label(sel_country, LANG)} / {clean_state(sel_state, iso=sel_iso, lang=LANG)} / {sel_county}")
-    if st.button("Quét lại dữ liệu" if LANG == "vi" else "Rescan data", key="rescan_data",
-                  help=("Cập nhật danh sách sau khi thêm quốc gia/tỉnh/huyện mới vào thư mục dữ liệu."
-                        if LANG == "vi" else "Refresh the lists after adding a new country/province/district to the data folder.")):
-         discover_countries.clear()
-         list_counties.clear()
-         _name_overrides.clear()
-         load_china_districts.clear()
-         locality_index.clear()
-         st.rerun()
 
+    _p1, _p2 = st.columns([4, 1.3], vertical_alignment="bottom")
+    with _p1:
+        cell_size = st.slider(L["cell"], min_value=500, max_value=5000, value=500, step=500, help=H["cell"])
+        if cell_size < 1000:
+            st.caption(("Lưới < 1000 m: các ô liền kề không độc lập." if LANG == "vi"
+                        else "Grid < 1000 m: neighbouring cells are not independent."))
+    with _p2:
+        if st.button("Quét lại dữ liệu" if LANG == "vi" else "Rescan data", key="rescan_data",
+                     help=("Cập nhật danh sách sau khi thêm quốc gia/tỉnh/huyện mới vào thư mục dữ liệu."
+                           if LANG == "vi" else "Refresh the lists after adding a new country/province/district to the data folder.")):
+            discover_countries.clear()
+            list_counties.clear()
+            _name_overrides.clear()
+            load_china_districts.clear()
+            locality_index.clear()
+            st.rerun()
 
-with _cP:
-    deck_label(2, L["sb_analytic"])
-    cell_size = st.slider(L["cell"], min_value=500, max_value=5000, value=500, step=500, help=H["cell"])
-    if cell_size < 1000:
-        st.caption(("Lưới < 1000 m: các ô liền kề không độc lập." if LANG == "vi"
-                           else "Grid < 1000 m: neighbouring cells are not independent."))
-    year = st.selectbox(L["year"], YEARS, index=len(YEARS) - 2, help=H["year"])
+    _active_path = f"{country_label(sel_country, LANG)} / {clean_state(sel_state, iso=sel_iso, lang=LANG)} / {sel_county}"
+    _cmd_header.markdown(
+        f'<div class="ntl-cmd ntl-cmd-meta">'
+        f'<span>{"BẢNG LỆNH QUỸ ĐẠO" if LANG == "vi" else "OBSERVATORY COMMAND BAR"}</span>'
+        f'<span class="ntl-cmd-path">{html_lib.escape(_active_path)} · <b>{cell_size:,} m</b> · <b>{year}</b></span>'
+        f'</div>',
+        unsafe_allow_html=True,
+    )
 
-
+    _msgs = st.container()
     fuse_blocked = False
     try:
         _mt = os.path.getmtime(file_path)
@@ -1888,10 +1906,8 @@ with _cP:
                 st.caption((f"{_a:,.0f} km² ≈ {_est['n_clip']:,} ô (trần {MAX_CELLS:,})" if LANG == "vi"
                             else f"{_a:,.0f} km² ≈ {_est['n_clip']:,} cells (cap {MAX_CELLS:,})"))
 
-
-with _cR:
-    deck_label(3, "Khởi chạy" if LANG == "vi" else "Launch")
-    run_btn = sx(st.button, L["run"], type="primary", disabled=(not gee_ok) or fuse_blocked, help=H["run"])
+    with _run_slot:
+        run_btn = sx(st.button, L["run"], type="primary", disabled=(not gee_ok) or fuse_blocked, help=H["run"])
     if not gee_ok:
         st.caption(("Chưa kết nối Google Earth Engine." if LANG == "vi" else "Google Earth Engine not connected."))
 
@@ -2108,19 +2124,14 @@ res = st.session_state.get("result")
 if not res:
     if st.session_state.get("_last_perf_monitor") is not None:
         render_performance_panel(st.session_state["_last_perf_monitor"], lang=LANG)
-    empty_state(
-        "Bắt đầu phân tích" if LANG == "vi" else "Get started",
-        L["idle"].replace("**", "").strip(),
-        [
-            ("Chọn địa phương", "Quốc gia → Tỉnh → Quận/Huyện ở bảng điều khiển") if LANG == "vi"
-            else ("Pick a locality", "Country → Province → District in the control panel"),
-            ("Đặt tham số", "Độ phân giải lưới và năm phân tích") if LANG == "vi"
-            else ("Set parameters", "Grid resolution and analysis year"),
-            ("Chạy phân tích", f"Bấm “{L['run']}” và theo dõi 3 trạm xử lý") if LANG == "vi"
-            else (f"Run the pipeline", f"Press “{L['run']}” and follow the 3 stations"),
-            ("Khám phá & xuất", "Bản đồ, thống kê, LISA, tải CSV/GeoJSON") if LANG == "vi"
-            else ("Explore & export", "Map, statistics, LISA, CSV/GeoJSON download"),
-        ],
+    st.markdown(
+        '<div class="ntl-flow-strip">'
+        f'<span><b>01</b>{"Chọn ranh giới GADM v4.1" if LANG == "vi" else "Select GADM v4.1 boundary"}</span>'
+        f'<span><b>02</b>{"Trích xuất VIIRS & A02 trong RAM" if LANG == "vi" else "Extract VIIRS & A02 in RAM"}</span>'
+        f'<span><b>03</b>{"Kiểm định LISA (999 perms + BH-FDR)" if LANG == "vi" else "Run LISA (999 perms + BH-FDR)"}</span>'
+        f'<span><b>04</b>{"Xuất CSV / GeoJSON tái lập" if LANG == "vi" else "Export reproducible CSV / GeoJSON"}</span>'
+        '</div>',
+        unsafe_allow_html=True,
     )
     st.stop()
 
@@ -2418,6 +2429,11 @@ with tab_map:
             center=init_center, zoom=init_zoom, returned_objects=[], key=map_key,
         )
     except TypeError:
+        figure_plate(
+            "PLATE I",
+            "Bức xạ ánh sáng ban đêm VIIRS" if LANG == "vi" else "VIIRS Nighttime Radiance",
+            f"{yr} · {size:,} m UTM · EPSG:{epsg}",
+        )
         try:
             st_folium(m, height=680, center=init_center, zoom=init_zoom, returned_objects=[], key=map_key)
         except TypeError:
@@ -2580,12 +2596,12 @@ with tab_data:
         _hs["series"] = _hs["series"].map({"cells": _lbl_cells, "sol": _lbl_sol})
         chart = (
             alt.Chart(_hs)
-            .mark_bar(cornerRadiusTopLeft=3, cornerRadiusTopRight=3)
+            .mark_bar(cornerRadiusTopLeft=2, cornerRadiusTopRight=2)
             .encode(
                 x=alt.X("bin:N", sort=list(L["hist_bins"]), title=L["hist_x"], axis=alt.Axis(labelAngle=0)),
                 xOffset=alt.XOffset("series:N"),
                 y=alt.Y("pct:Q", title="%"),
-                color=alt.Color("series:N", title=None, scale=alt.Scale(domain=[_lbl_cells, _lbl_sol], range=["#ffaa00", "#4cc9f0"])),
+                color=alt.Color("series:N", title=None, scale=alt.Scale(domain=[_lbl_cells, _lbl_sol], range=["#f2b450", "#a7dbff"])),
                 tooltip=[alt.Tooltip("bin:N", title=L["hist_x"]), alt.Tooltip("series:N", title=""),
                          alt.Tooltip("pct:Q", title="%", format=".1f")],
             )
@@ -2594,7 +2610,7 @@ with tab_data:
     except Exception:
         chart = (
             alt.Chart(hist_df)
-            .mark_bar(color="#ffaa00", cornerRadiusTopLeft=3, cornerRadiusTopRight=3)
+            .mark_bar(color="#f2b450", cornerRadiusTopLeft=2, cornerRadiusTopRight=2)
             .encode(
                 x=alt.X("bin:N", sort=list(L["hist_bins"]), title=L["hist_x"], axis=alt.Axis(labelAngle=0)),
                 y=alt.Y("cells:Q", title=L["hist_y"]),
@@ -2602,7 +2618,7 @@ with tab_data:
             )
             .properties(height=280)
         )
-    sx(st.altair_chart, chart)
+    sx(st.altair_chart, style_night_chart(chart))
     st.caption("Cột cam: tỷ lệ số ô; cột xanh: tỷ lệ tổng ánh sáng. Khi cột xanh cao hơn cột cam ở khoảng NTL cao, ánh sáng tập trung vào ít ô."
                if _vi else "Orange: share of cells; blue: share of total light. Where blue exceeds orange at high NTL, light is concentrated in few cells.")
 
@@ -2616,16 +2632,26 @@ with tab_data:
             _lz, _g = lorenz_df(sol_cell)
             _diag = pd.DataFrame({"cum_cells": [0.0, 1.0], "cum_sol": [0.0, 1.0]})
             _ch = (
-                alt.Chart(_lz).mark_line(color="#ffaa00", strokeWidth=2.5).encode(
+                alt.Chart(_lz).mark_area(
+                    line={"color": "#f2b450", "strokeWidth": 2.3},
+                    color=alt.Gradient(
+                        gradient="linear",
+                        stops=[
+                            alt.GradientStop(color="rgba(242, 180, 80, 0.24)", offset=0),
+                            alt.GradientStop(color="rgba(242, 180, 80, 0.01)", offset=1),
+                        ],
+                        x1=1, x2=1, y1=0, y2=1,
+                    ),
+                ).encode(
                     x=alt.X("cum_cells:Q", title="Tỷ lệ ô tích lũy (từ tối đến sáng)" if _vi else "Cumulative share of cells (dark to bright)",
                             scale=alt.Scale(domain=[0, 1]), axis=alt.Axis(format="%")),
                     y=alt.Y("cum_sol:Q", title="Tỷ lệ tổng ánh sáng tích lũy" if _vi else "Cumulative share of total light",
                             scale=alt.Scale(domain=[0, 1]), axis=alt.Axis(format="%")),
                     tooltip=[alt.Tooltip("cum_cells:Q", format=".1%"), alt.Tooltip("cum_sol:Q", format=".1%")],
                 )
-                + alt.Chart(_diag).mark_line(color="#8892a6", strokeDash=[5, 4]).encode(x="cum_cells:Q", y="cum_sol:Q")
+                + alt.Chart(_diag).mark_line(color="#626c7e", strokeDash=[5, 4]).encode(x="cum_cells:Q", y="cum_sol:Q")
             ).properties(height=300)
-            sx(st.altair_chart, _ch)
+            sx(st.altair_chart, style_night_chart(_ch))
             st.caption((f"Gini = {_g:.3f}. Đường đứt là bình đẳng tuyệt đối; đường cong càng lõm sâu thì ánh sáng càng tập trung. "
                         f"10% ô sáng nhất giữ {top10_share:.1f}% tổng ánh sáng."
                         if _vi else f"Gini = {_g:.3f}. The dashed line is perfect equality; the deeper the curve, the more concentrated the light. "
@@ -2636,17 +2662,17 @@ with tab_data:
             if len(_pts) == 0:
                 st.caption("Không có ô sáng vùng lõi." if _vi else "No lit core cells.")
             else:
-                _base = alt.Chart(_pts).mark_circle(color="#ffaa00", size=34, opacity=0.8).encode(
+                _base = alt.Chart(_pts).mark_circle(color="#f2b450", size=34, opacity=0.78).encode(
                     x=alt.X("rank:Q", title="Hạng (1 = sáng nhất)" if _vi else "Rank (1 = brightest)", scale=alt.Scale(type="log")),
                     y=alt.Y("ntl:Q", title="NTL (nW/cm²/sr)", scale=alt.Scale(type="log")),
                     tooltip=[alt.Tooltip("rank:Q", title="rank"), alt.Tooltip("ntl:Q", title="NTL", format=".2f")],
                 )
                 if _info is not None and len(_fit):
-                    _ln = alt.Chart(_fit).mark_line(color="#4cc9f0", strokeWidth=2).encode(x="rank:Q", y="fit:Q")
+                    _ln = alt.Chart(_fit).mark_line(color="#a7dbff", strokeWidth=2).encode(x="rank:Q", y="fit:Q")
                     _ch = (_base + _ln).properties(height=300)
                 else:
                     _ch = _base.properties(height=300)
-                sx(st.altair_chart, _ch)
+                sx(st.altair_chart, style_night_chart(_ch))
                 if _info is not None:
                     st.caption((f"Đường xanh là đuôi Pareto của {_info['k']} ô sáng nhất: α = {_info['alpha']:.2f}. "
                                 "Điểm cam nằm sát đường xanh nghĩa là đuôi giống luật lũy thừa; đuôi cong xuống thì α kém tin cậy "
@@ -2664,13 +2690,24 @@ with tab_data:
             if len(_rd) < 2:
                 st.caption("Không đủ ô để vẽ hồ sơ." if _vi else "Not enough cells for a profile.")
             else:
-                _ch = alt.Chart(_rd).mark_line(color="#ffaa00", strokeWidth=2.5, point=alt.OverlayMarkDef(color="#ffaa00", size=45)).encode(
+                _ch = alt.Chart(_rd).mark_area(
+                    line={"color": "#f2b450", "strokeWidth": 2.3},
+                    point=alt.OverlayMarkDef(color="#f2b450", filled=True, size=42),
+                    color=alt.Gradient(
+                        gradient="linear",
+                        stops=[
+                            alt.GradientStop(color="rgba(242, 180, 80, 0.20)", offset=0),
+                            alt.GradientStop(color="rgba(242, 180, 80, 0.0)", offset=1),
+                        ],
+                        x1=1, x2=1, y1=0, y2=1,
+                    ),
+                ).encode(
                     x=alt.X("dist_km:Q", title="Khoảng cách tới ô sáng nhất (km)" if _vi else "Distance from brightest cell (km)"),
                     y=alt.Y("mean_ntl:Q", title="NTL trung bình (trọng số diện tích)" if _vi else "Area-weighted mean NTL"),
                     tooltip=[alt.Tooltip("dist_km:Q", format=".1f", title="km"), alt.Tooltip("mean_ntl:Q", format=".2f", title="NTL"),
                              alt.Tooltip("cells:Q", title="cells")],
                 ).properties(height=300)
-                sx(st.altair_chart, _ch)
+                sx(st.altair_chart, style_night_chart(_ch))
                 st.caption((f"Vòng rộng {_w:g} km quanh ô sáng nhất. Đường giảm đều là mẫu đơn tâm; nhiều đỉnh phụ gợi ý nhiều cực "
                             "(xem Thống trị cụm đầu ở tab LISA)."
                             if _vi else f"Rings of {_w:g} km around the brightest cell. A steady decline suggests a monocentric pattern; "
@@ -2749,25 +2786,46 @@ with tab_data:
 
 
 with tab_guide:
-    st.markdown(L["guide_title"])
-    for i, (title, body) in enumerate(GUIDE[LANG]):
-        with st.expander(title, expanded=(i == 0)):
-            if body == "__TABLE__":
-                gt = pd.DataFrame(
-                    {
-                        L["g_tab_cols"][0]: L["dev"],
-                        L["g_tab_cols"][1]: THRESH_TEXT,
-                        L["g_tab_cols"][2]: CLASS_NOTES[LANG],
-                    }
-                )
-                sx(st.dataframe, gt, hide_index=True)
-            elif body == "__CODE__":
-                st.caption(L["g_code_title"])
-                st.code(CODE_SNIPPET, language="python")
-            else:
-                st.markdown(fill(body, y=yr, s=size))
-            if "MAUP" in title and size < 1000:
-                st.warning(L["quality_warn"].format(s=size, px=px_per_cell))
+    _guide_items = GUIDE[LANG]
+    _g_toc, _g_body = st.columns([2.5, 7.5], gap="large")
+    with _g_toc:
+        st.markdown(
+            f'<div class="ntl-spec-kicker" style="margin-bottom:8px;">{"MỤC LỤC CHUYÊN KHẢO" if LANG == "vi" else "FIELD NOTES INDEX"}</div>',
+            unsafe_allow_html=True,
+        )
+        _g_idx = st.radio(
+            "Guide chapter",
+            list(range(len(_guide_items))),
+            format_func=lambda idx: f"{idx + 1:02d} · {re.sub(r'^\\d+\\.\\s*', '', _guide_items[idx][0])}",
+            key=f"guide_chapter::{LANG}",
+            label_visibility="collapsed",
+        )
+    with _g_body:
+        _g_title, _g_content = _guide_items[_g_idx]
+        _g_clean_title = re.sub(r"^\d+\.\s*", "", _g_title)
+        st.markdown(
+            f'<div class="ntl-monograph">'
+            f'<div class="ntl-mono-num">{_g_idx + 1:02d}</div>'
+            f'<div class="ntl-mono-h">{html_lib.escape(_g_clean_title)}</div>'
+            f'</div>',
+            unsafe_allow_html=True,
+        )
+        if _g_content == "__TABLE__":
+            gt = pd.DataFrame(
+                {
+                    L["g_tab_cols"][0]: L["dev"],
+                    L["g_tab_cols"][1]: THRESH_TEXT,
+                    L["g_tab_cols"][2]: CLASS_NOTES[LANG],
+                }
+            )
+            sx(st.dataframe, gt, hide_index=True)
+        elif _g_content == "__CODE__":
+            st.caption(L["g_code_title"])
+            st.code(CODE_SNIPPET, language="python")
+        else:
+            st.markdown(f'<div class="ntl-monograph-body">{fill(_g_content, y=yr, s=size)}</div>', unsafe_allow_html=True)
+        if "MAUP" in _g_title and size < 1000:
+            st.warning(L["quality_warn"].format(s=size, px=px_per_cell))
 
 
 # 11. TAB LISA (DATA BRIDGE CHO PANEL REGRESSION)
