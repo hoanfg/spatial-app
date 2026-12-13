@@ -670,13 +670,18 @@ div[data-testid="stHorizontalBlock"]:has(.ntl-brand) [data-testid="stRadio"] [ro
   background:rgba(6,9,16,.56)!important;backdrop-filter:blur(12px);border-color:var(--ntl-rule)!important;border-radius:6px!important;
 }
 
-/* Frosted dark-glass backing for all bordered cards & solid dark backing for Vega-Lite charts */
-div[data-testid="stVerticalBlockBorderWrapper"]{
-  background:rgba(7,10,17,.76)!important;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+/* Frosted dark-glass backing for bordered cards, forms, active tab panels & Vega-Lite charts */
+div[data-testid="stVerticalBlockBorderWrapper"],[data-testid="stForm"]{
+  background:rgba(7,10,17,.80)!important;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
   border:1px solid rgba(235,238,245,.12)!important;border-radius:6px!important;
 }
+div[data-baseweb="tab-panel"]{
+  background:rgba(6,9,15,.82)!important;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
+  border:1px solid rgba(235,238,245,.10)!important;border-radius:6px!important;
+  padding:22px 26px 28px!important;margin-top:8px!important;
+}
 [data-testid="stVegaLiteChart"]{
-  background:#070A10!important;border:1px solid rgba(235,238,245,.09)!important;
+  background:#070A10!important;border:1px solid rgba(235,238,245,.10)!important;
   border-radius:6px!important;padding:6px 8px 4px!important;overflow:hidden;
 }
 
@@ -727,7 +732,11 @@ div[data-testid="stVerticalBlockBorderWrapper"]:has(.ntl-cmd) button[data-testid
   border-radius:4px!important;box-shadow:none!important;font-weight:600!important;min-height:2.65rem!important;
   white-space:nowrap!important;
 }
-button[data-testid="stBaseButton-primary"] p,button[kind="primary"] p{color:#05070B!important;white-space:nowrap!important}
+button[data-testid="stBaseButton-primary"] p,button[kind="primary"] p,
+div[data-testid="stFormSubmitButton"] button,div[data-testid="stFormSubmitButton"] button p,
+button[kind="primaryFormSubmit"],button[kind="primaryFormSubmit"] p{
+  color:#05070B!important;font-weight:600!important;white-space:nowrap!important;
+}
 button[data-testid="stBaseButton-secondary"]{
   background:rgba(255,255,255,.045)!important;border:1px solid rgba(235,238,245,.13)!important;color:var(--ntl-ink)!important;
 }
@@ -764,9 +773,11 @@ button[data-testid="stBaseButton-secondary"]:hover:not(:disabled){
 .ntl-mono-h{font-family:var(--ntl-serif);font-size:1.45rem;font-weight:500;color:var(--ntl-ink);margin-bottom:14px;line-height:1.25}
 .ntl-monograph-body p,.ntl-monograph-body li{max-width:66ch;line-height:1.75;color:#D4D8E0;font-size:.94rem}
 
-/* KPI ledger: frameless hairline dividers, editorial accent on key metrics */
+/* KPI ledger: frosted dark-glass strip with hairline dividers, editorial accent on key metrics */
 div[data-testid="stHorizontalBlock"]:has(div[data-testid="stMetric"]){
+  background:rgba(6,9,15,.72)!important;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
   border-top:1px solid var(--ntl-line)!important;border-bottom:1px solid var(--ntl-line)!important;
+  border-radius:4px;padding:0 12px;
 }
 div[data-testid="stHorizontalBlock"]:has(div[data-testid="stMetric"])>div:not(:first-child){
   border-left:1px solid var(--ntl-line)!important;
