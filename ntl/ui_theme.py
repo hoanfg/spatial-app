@@ -608,8 +608,8 @@ _OBSERVATORY_CSS = """
   background:
     radial-gradient(85% 115% at 78% 55%,rgba(242,180,80,.085) 0%,transparent 58%),
     radial-gradient(65% 75% at 22% 0%,rgba(92,142,206,.12) 0%,transparent 65%),
-    rgba(6,9,16,.56)!important;
-  backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+    rgba(6,9,16,.66)!important;
+  backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
   color:var(--ntl-ink);
 }
 .ntl-hero:before,.ntl-hero:after{display:none!important}
@@ -670,34 +670,98 @@ div[data-testid="stHorizontalBlock"]:has(.ntl-brand) [data-testid="stRadio"] [ro
   background:rgba(6,9,16,.56)!important;backdrop-filter:blur(12px);border-color:var(--ntl-rule)!important;border-radius:6px!important;
 }
 
-/* Frosted dark-glass backing for bordered cards, forms, active tab panels (React Aria + BaseWeb) & Vega-Lite charts */
-div[data-testid="stVerticalBlockBorderWrapper"],[data-testid="stForm"],
-div[data-testid="stColumn"]>div[data-testid="stVerticalBlock"][height="100%"]{
-  background:rgba(7,10,17,.80)!important;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
-  border:1px solid rgba(235,238,245,.12)!important;border-radius:6px!important;
+/* Frosted dark-glass backing for bordered cards, forms, active tab panels & Vega-Lite charts (GPU-light, no column borders) */
+div[data-testid="stVerticalBlockBorderWrapper"],[data-testid="stForm"]{
+  background:rgba(7,10,17,.88)!important;
+  border:1px solid rgba(235,238,245,.11)!important;border-radius:6px!important;
 }
 div[data-testid="stTabPanel"],div[role="tabpanel"],div[data-baseweb="tab-panel"],.st-key-main_tab_panel{
-  background:rgba(6,9,15,.84)!important;backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);
+  background:rgba(6,9,15,.90)!important;
   border:1px solid rgba(235,238,245,.11)!important;border-radius:6px!important;
   padding:22px 26px 28px!important;margin-top:8px!important;
 }
-/* Stateful main tab bar styled as sleek editorial underline tabs */
+.st-key-main_tab_panel ul,.st-key-main_tab_panel ol{padding-left:1.35rem!important}
+[data-testid="stCheckbox"] label p,[data-testid="stToggle"] label p{
+  white-space:normal!important;overflow:visible!important;text-overflow:clip!important;line-height:1.3!important;
+}
+/* Stateful main tab bar & React Aria / BaseWeb radios (no radio circles, clean editorial underline tabs) */
+[data-testid="stRadio"] label[data-testid="stRadioOption"]>div>div:not([data-testid="stMarkdownContainer"]),
+[data-testid="stRadio"] label[data-baseweb="radio"]>div:first-of-type{
+  display:none!important;width:0!important;height:0!important;margin:0!important;padding:0!important;
+}
+[data-testid="stRadio"] label[data-testid="stRadioOption"]{
+  margin:0;padding:5px 13px;border:1px solid var(--ntl-line);border-radius:4px;cursor:pointer;
+  background:rgba(255,255,255,.025);transition:border-color .15s ease,background .15s ease;
+}
+[data-testid="stRadio"] label[data-testid="stRadioOption"]:hover{border-color:rgba(242,180,80,.62)}
+[data-testid="stRadio"] label[data-testid="stRadioOption"][data-selected="true"],
+[data-testid="stRadio"] [data-selected="true"]>label[data-testid="stRadioOption"]{
+  border-color:var(--ntl-sodium)!important;background:rgba(242,180,80,.14)!important;
+}
+[data-testid="stRadio"] label[data-testid="stRadioOption"][data-selected="true"] p,
+[data-testid="stRadio"] [data-selected="true"]>label[data-testid="stRadioOption"] p{
+  color:var(--ntl-ink)!important;font-weight:600!important;
+}
+div[data-testid="stHorizontalBlock"]:has(.ntl-brand) [data-testid="stRadio"] label[data-testid="stRadioOption"]{
+  border-color:transparent;background:transparent;padding:5px 14px;border-radius:4px;
+}
+div[data-testid="stHorizontalBlock"]:has(.ntl-brand) [data-testid="stRadio"] label[data-testid="stRadioOption"][data-selected="true"],
+div[data-testid="stHorizontalBlock"]:has(.ntl-brand) [data-testid="stRadio"] [data-selected="true"]>label[data-testid="stRadioOption"]{
+  border-color:rgba(242,180,80,.55)!important;background:rgba(242,180,80,.16)!important;
+}
 .st-key-main_nav_tabs{
   position:sticky;top:3.3rem;z-index:22;
-  background:rgba(5,7,11,.88)!important;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+  background:rgba(5,7,11,.94)!important;
   border-bottom:1px solid var(--ntl-line)!important;border-radius:6px 6px 0 0;padding:2px 14px 0!important;
 }
 .st-key-main_nav_tabs [data-testid="stRadio"] [role="radiogroup"]{gap:26px!important;flex-wrap:wrap!important}
+.st-key-main_nav_tabs [data-testid="stRadio"] label[data-testid="stRadioOption"],
 .st-key-main_nav_tabs [data-testid="stRadio"] label[data-baseweb="radio"]{
   border:0!important;border-bottom:2px solid transparent!important;border-radius:0!important;
   background:transparent!important;padding:10px 2px!important;color:var(--ntl-ink-soft)!important;
+  cursor:pointer!important;
 }
+.st-key-main_nav_tabs [data-testid="stRadio"] label[data-testid="stRadioOption"]:hover,
 .st-key-main_nav_tabs [data-testid="stRadio"] label[data-baseweb="radio"]:hover{color:var(--ntl-ink)!important}
+.st-key-main_nav_tabs [data-testid="stRadio"] label[data-testid="stRadioOption"][data-selected="true"],
+.st-key-main_nav_tabs [data-testid="stRadio"] [data-selected="true"]>label[data-testid="stRadioOption"],
 .st-key-main_nav_tabs [data-testid="stRadio"] label[data-baseweb="radio"]:has(input:checked){
   border-bottom-color:var(--ntl-sodium)!important;background:transparent!important;color:var(--ntl-ink)!important;
 }
+.st-key-main_nav_tabs [data-testid="stRadio"] label[data-testid="stRadioOption"][data-selected="true"] p,
+.st-key-main_nav_tabs [data-testid="stRadio"] [data-selected="true"]>label[data-testid="stRadioOption"] p,
 .st-key-main_nav_tabs [data-testid="stRadio"] label[data-baseweb="radio"]:has(input:checked) p{
   color:var(--ntl-ink)!important;font-weight:600!important;
+}
+/* Harmonized observatory alerts — replace harsh blue/yellow Streamlit blocks with subtle left-accent dark panels */
+[data-testid="stAlert"],[data-testid="stAlertContainer"]>div,div[data-baseweb="notification"]{
+  background:rgba(11,15,24,.88)!important;
+  border:1px solid rgba(235,238,245,.10)!important;
+  border-left:3px solid rgba(167,219,255,.55)!important;
+  border-radius:5px!important;
+  color:#D6DCE6!important;
+}
+[data-testid="stAlert"] p,[data-testid="stAlert"] li,[data-testid="stAlert"] span,
+[data-testid="stAlertContainer"] p,[data-testid="stAlertContainer"] li{
+  color:#D6DCE6!important;
+}
+[data-testid="stAlert"] strong,[data-testid="stAlertContainer"] strong{
+  color:#F2ECE1!important;font-weight:600!important;
+}
+[data-testid="stAlert"]:has([data-testid="stAlertContentWarning"]),
+[data-testid="stAlertContainer"]:has([data-testid="stAlertContentWarning"])>div{
+  border-left-color:var(--ntl-sodium)!important;
+  background:rgba(20,16,10,.88)!important;
+}
+[data-testid="stAlert"]:has([data-testid="stAlertContentError"]),
+[data-testid="stAlertContainer"]:has([data-testid="stAlertContentError"])>div{
+  border-left-color:#E86F6F!important;
+  background:rgba(22,10,12,.90)!important;
+}
+[data-testid="stAlert"]:has([data-testid="stAlertContentSuccess"]),
+[data-testid="stAlertContainer"]:has([data-testid="stAlertContentSuccess"])>div{
+  border-left-color:#52C992!important;
+  background:rgba(10,20,16,.88)!important;
 }
 [data-testid="stVegaLiteChart"]{
   background:#070A10!important;border:1px solid rgba(235,238,245,.10)!important;
@@ -707,7 +771,7 @@ div[data-testid="stTabPanel"],div[role="tabpanel"],div[data-baseweb="tab-panel"]
 /* Control deck: Translucent Glass Spotlight Command Bar */
 div[data-testid="stVerticalBlockBorderWrapper"]:has(.ntl-cmd),
 div[data-testid="stVerticalBlock"]:has(> div [class*="ntl-cmd"]){
-  background:rgba(7,10,17,.62)!important;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
+  background:rgba(7,10,17,.74)!important;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
   border:1px solid rgba(235,238,245,.12)!important;
   border-radius:6px!important;box-shadow:none!important;padding:1rem 1.25rem .85rem!important;
   margin:.5rem 0 1.2rem!important;position:relative;
@@ -784,18 +848,18 @@ button[data-testid="stBaseButton-secondary"]:hover:not(:disabled){
 .ntl-fig-title{font-family:var(--ntl-serif);font-size:1.28rem;font-weight:500;color:var(--ntl-ink)}
 .ntl-fig-meta{font-family:var(--ntl-mono);font-size:.72rem;color:var(--ntl-ink-dim)}
 
-/* Field Notes (Monograph Reading Guide) */
+/* Field Notes (Monograph Reading Guide — clean editorial chapter header, no orphan box) */
 .ntl-monograph{
-  background:var(--ntl-surface);border:1px solid var(--ntl-line);border-radius:6px;
-  padding:26px 30px;max-width:74ch;
+  background:transparent;border:0;border-bottom:1px solid var(--ntl-line);border-radius:0;
+  padding:2px 0 14px;margin-bottom:18px;max-width:74ch;
 }
 .ntl-mono-num{font-family:var(--ntl-serif);font-style:italic;font-size:2rem;color:var(--ntl-sodium);line-height:1;margin-bottom:6px}
-.ntl-mono-h{font-family:var(--ntl-serif);font-size:1.45rem;font-weight:500;color:var(--ntl-ink);margin-bottom:14px;line-height:1.25}
+.ntl-mono-h{font-family:var(--ntl-serif);font-size:1.45rem;font-weight:500;color:var(--ntl-ink);margin-bottom:4px;line-height:1.25}
 .ntl-monograph-body p,.ntl-monograph-body li{max-width:66ch;line-height:1.75;color:#D4D8E0;font-size:.94rem}
 
-/* KPI ledger: frosted dark-glass strip with hairline dividers, editorial accent on key metrics */
+/* KPI ledger: clean dark-glass strip with hairline dividers, editorial accent on key metrics */
 div[data-testid="stHorizontalBlock"]:has(div[data-testid="stMetric"]){
-  background:rgba(6,9,15,.72)!important;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+  background:rgba(6,9,15,.78)!important;
   border-top:1px solid var(--ntl-line)!important;border-bottom:1px solid var(--ntl-line)!important;
   border-radius:4px;padding:0 12px;
 }
@@ -818,7 +882,7 @@ div[data-testid="stMetricValue"]{
 
 /* Tabs, headers, expanders, Reading Guide (React Aria + BaseWeb) */
 div[role="tablist"],div[data-baseweb="tab-list"]{
-  background:rgba(5,7,11,.88)!important;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+  background:rgba(5,7,11,.92)!important;
   border-bottom:1px solid var(--ntl-line)!important;border-radius:6px 6px 0 0;padding:0 12px;
 }
 [data-testid="stTab"],button[role="tab"],button[data-baseweb="tab"]{
@@ -860,11 +924,13 @@ def _night_bg_css() -> str:
     b64 = base64.b64encode(bg_path.read_bytes()).decode("ascii")
     _BG_CSS_CACHE = (
         "<style>"
-        '[data-testid="stAppViewContainer"]{'
+        '[data-testid="stAppViewContainer"]{position:relative;isolation:isolate;}'
+        '[data-testid="stAppViewContainer"]::before{'
+        'content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;'
         f'background-image:linear-gradient(180deg,rgba(4,6,12,.58) 0%,rgba(4,6,11,.44) 48%,rgba(3,5,10,.64) 100%),'
-        f'url("data:image/jpeg;base64,{b64}")!important;'
-        "background-size:cover!important;background-position:center center!important;"
-        "background-attachment:fixed!important;background-repeat:no-repeat!important;}"
+        f'url("data:image/jpeg;base64,{b64}");'
+        "background-size:cover;background-position:center center;background-repeat:no-repeat;"
+        "transform:translateZ(0);will-change:transform;}"
         "</style>"
     )
     return _BG_CSS_CACHE
