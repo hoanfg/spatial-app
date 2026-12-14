@@ -1,7 +1,8 @@
 name: keep-streamlit-awake
 on:
   schedule:
-    - cron: "17 */2 * * *"
+    - cron: "23 0,6,12,18 * * *"
+    - cron: "47 3,9,15,21 * * *"
   workflow_dispatch:
 
 jobs:
@@ -71,12 +72,27 @@ jobs:
                           if app_ready(page):
                               print(f"Đã thấy giao diện app (lần thử {attempt}, was_asleep={was_asleep}).")
                               ok = True
+                              # Gửi tương tác thật qua WebSocket (đổi ngôn ngữ qua lại) để reset bộ đếm ngủ đông
+                              try:
+                                  fr = find_app_frame(page)
+                                  if fr is not None:
+                                      vi_opt = fr.get_by_text("Tiếng Việt", exact=True)
+                                      if vi_opt.count() > 0:
+                                          vi_opt.first.click()
+                                          page.wait_for_timeout(3500)
+                                          en_opt = fr.get_by_text("English", exact=True)
+                                          if en_opt.count() > 0:
+                                              en_opt.first.click()
+                                              page.wait_for_timeout(3500)
+                                          print("Đã gửi 2 lượt rerun thật qua WebSocket (VI <-> EN).")
+                              except Exception as e:
+                                  print(f"Bỏ qua bước tương tác phụ: {e}")
                               try:
                                   page.mouse.move(640, 360)
                                   page.mouse.wheel(0, 120)
                               except Exception:
                                   pass
-                              page.wait_for_timeout(15000)
+                              page.wait_for_timeout(8000)
                               break
                           page.wait_for_timeout(3000)
                       if ok:
